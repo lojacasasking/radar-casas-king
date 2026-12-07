@@ -3,67 +3,98 @@
 <title>Radar Casas King</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-/* VOICE: painel de trabalho direto, de lojista para lojista
-   IDEA: uma etiqueta de preço / ficha de produto da Casas King
-   PICTURE: a ficha do produto analisado é o próprio quadro, logo abaixo do campo de link
-   COLOUR and TYPE: azul-marinho e dourado da marca sobre off-white; Archivo
-   LAYOUT: barra da marca, campo de link, relatórios, monitor, calculadora */
-:root{color-scheme:light dark;--bg:light-dark(#f6f3ec,#0e1626);--panel:light-dark(#fff,#16213a);--ink:light-dark(#141b2d,#eef0f5);--mut:light-dark(#5b6275,#a7afc2);--navy:#1b2a4a;--gold:#c9a227;--line:light-dark(#e3ddd0,#26324f);--ok:light-dark(#1f6f43,#6fd39b);--est:light-dark(#9a5b00,#f2b155);--bad:light-dark(#b3261e,#ff8a80)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#f6f3ec;--panel:#fff;--ink:#141b2d;--mut:#5b6275;--navy:#1b2a4a;--gold:#c9a227;--line:#e3ddd0;--ok:#1f6f43;--est:#9a5b00;--bad:#b3261e;
+--r0:#b3261e;--r1:#c2610c;--r2:#a37b00;--r3:#1f7a46}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
-header{background:var(--navy);color:#f6f3ec}header .wrap{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.logo{width:44px;height:44px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font-weight:800;color:var(--gold)}
-header h1{margin:0;font-size:clamp(22px,3vw,30px);line-height:1.05}header p{margin:0;color:#c9cfdc;font-size:14px}
-nav{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}nav a{color:#f6f3ec;text-decoration:none;padding:8px 12px;border:1px solid #3a4a70;border-radius:8px;font-size:14px}nav a:hover{border-color:var(--gold)}
-h2{font-size:clamp(24px,3vw,34px);line-height:1.05;margin:0 0 6px}h3{font-size:19px;margin:18px 0 8px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif}
+@media(max-width:700px){header{position:static!important}}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,14px)}
+header{background:var(--navy);color:#f6f3ec;position:sticky;top:0;z-index:5}
+header .wrap{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-block:10px}
+.logo{width:38px;height:38px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font-weight:800;color:var(--gold)}
+header h1{margin:0;font-size:20px}
+nav{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+nav button{background:transparent;color:#f6f3ec;border:1px solid #3a4a70;padding:8px 14px;border-radius:8px;font:600 15px Archivo,sans-serif;cursor:pointer;min-height:40px}
+nav button[aria-current=page]{background:var(--gold);color:#141b2d;border-color:var(--gold)}
+main.wrap{padding-top:24px;padding-bottom:40px}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.1;margin:0 0 6px}h3{font-size:17px;margin:0}
 .mut{color:var(--mut);font-size:14px}
-form.go{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}form.go input{flex:1 1 320px;font:16px Archivo,sans-serif;padding:13px 14px;border:2px solid var(--navy);border-radius:10px;background:var(--panel);color:var(--ink)}
-button{font:600 16px Archivo,sans-serif;padding:12px 18px;min-height:44px;border-radius:10px;border:0;background:var(--gold);color:#141b2d;cursor:pointer}button.sec{background:transparent;border:1px solid var(--line);color:var(--ink)}
-input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.queue{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2.5vw,28px);margin-top:16px}
-.ficha{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px}@media(max-width:820px){.ficha{grid-template-columns:minmax(0,1fr)}}
-.score{display:flex;align-items:baseline;gap:10px}.score b{font-size:clamp(48px,7vw,72px);line-height:1;color:var(--navy)}:root[data-theme=dark] .score b{color:var(--gold)}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .score b{color:var(--gold)}}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}.kpi{border-top:3px solid var(--navy);padding-top:6px}.kpi span{display:block;font-size:13px;color:var(--mut)}.kpi b{font-size:22px;white-space:nowrap}
-.tag{font-size:12px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap}.tag.c{color:var(--ok)}.tag.e{color:var(--est)}.tag.n{color:var(--mut)}
-table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+button{font:600 15px Archivo,sans-serif;padding:10px 16px;min-height:42px;border-radius:10px;border:0;background:var(--gold);color:#141b2d;cursor:pointer}
+button.sec{background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+input,select{font:16px Archivo,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+/* faixas */
+.legend{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+.fx{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;color:#fff}
+.f0{background:var(--r0)}.f1{background:var(--r1)}.f2{background:var(--r2)}.f3{background:var(--r3)}
+/* novo pedido */
+.novo{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.novo input{flex:1 1 280px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px}
+/* ranking */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
+.pc{display:flex;flex-direction:column;gap:10px;cursor:pointer;text-align:left;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-height:0}
+.pc:hover{border-color:var(--gold)}
+.pc .top{display:flex;gap:12px;align-items:center}
+.nota{flex:none;width:62px;height:62px;border-radius:12px;display:grid;place-items:center;color:#fff;font-size:26px;font-weight:800;line-height:1}
+.nota small{display:block;font-size:10px;font-weight:600;opacity:.9}
+.pc h3{font-size:16px;line-height:1.25}
+.pc p{margin:0;font-size:14px;color:var(--mut)}
+.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.mini span{display:block;font-size:11px;color:var(--mut)}.mini b{font-size:15px;white-space:nowrap}
+/* detalhe */
+.back{margin-bottom:12px}
+.hero{display:grid;grid-template-columns:auto 1fr;gap:20px;align-items:start}
+@media(max-width:700px){.hero{grid-template-columns:1fr}}
+.big{width:110px;height:110px;border-radius:18px;color:#fff;display:grid;place-items:center;text-align:center;font-size:46px;font-weight:800;line-height:1}
+.big small{display:block;font-size:13px;font-weight:600;margin-top:4px}
+.comp{display:grid;gap:8px;margin-top:14px}
+.comp .row{display:grid;grid-template-columns:140px 1fr 60px;gap:10px;align-items:center;font-size:14px}
+@media(max-width:560px){.comp .row{grid-template-columns:100px 1fr 50px}}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:var(--navy)}
+.comp .why{grid-column:2/4;font-size:12px;color:var(--mut);margin-top:-6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.kpi{border-top:3px solid var(--navy);padding-top:6px}.kpi span{display:block;font-size:13px;color:var(--mut)}.kpi b{font-size:20px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-top:10px}
+details.sec>summary{cursor:pointer;padding:14px 16px;font-weight:700;font-size:16px;list-style:none;display:flex;justify-content:space-between;gap:8px}
+details.sec>summary::after{content:"+";color:var(--gold);font-size:22px;line-height:1}details.sec[open]>summary::after{content:"–"}
+details.sec>div{padding:0 16px 16px}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap;font-weight:600}.tag.c{color:var(--ok)}.tag.e{color:var(--est)}.tag.n{color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
 .scroll{overflow-x:auto}ul.l{margin:6px 0;padding-left:18px}
-.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
-.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.calc label{font-size:13px;color:var(--mut)}.calc input{width:100%;font:16px Archivo,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-.res{font-size:clamp(28px,4vw,40px);font-weight:800}
-details summary{cursor:pointer;font-weight:600}
-.empty{padding:20px;border:2px dashed var(--line);border-radius:12px;color:var(--mut)}
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.toolbar input,.toolbar select{font:16px Archivo,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
-footer{color:var(--mut);font-size:13px}
 .chart svg{width:100%;height:auto;display:block}.chart text{fill:var(--mut);font:12px Archivo,sans-serif}.chart .v{fill:var(--ink);font-weight:600}.chart rect.b{fill:var(--gold)}.chart rect.p{fill:var(--gold);opacity:.45}.chart line{stroke:var(--line)}
-.big{font-size:clamp(26px,3.5vw,36px);font-weight:800;line-height:1.1}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
-</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
-<header class="band"><div class="wrap"><div class="logo">CK</div><div><h1>Radar Casas King</h1><p>Caçador e analisador de produtos para marketplace</p></div>
-<nav><a href="#analise">Analisar link</a><a href="#monitor">Monitor diário</a><a href="#calc">Calculadora</a><a href="#avant">Comparativo</a></nav></div></header>
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.calc label{font-size:13px;color:var(--mut);display:block}.calc input{width:100%}
+.res{font-size:clamp(26px,4vw,36px);font-weight:800}
+.empty{padding:20px;border:2px dashed var(--line);border-radius:12px;color:var(--mut)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.twocol{grid-template-columns:1fr}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:2px 0}.stack td.n{text-align:left}}
+</style></head><body>
+<header><div class="wrap"><div class="logo">CK</div><h1>Radar Casas King</h1>
+<nav aria-label="Seções"><button data-v="ranking" aria-current="page">Produtos analisados</button><button data-v="monitor">Monitor diário</button><button data-v="calc">Calculadora</button><button data-v="comp">Comparativo</button></nav></div></header>
+<main class="wrap">
 
-<section class="band" id="analise"><div class="wrap">
-<h2>Cole o link de um produto</h2>
-<p class="mut">Mercado Livre, Shopee ou Magalu. O pedido entra na fila e o relatório aparece aqui quando estiver pronto (a fila é processada automaticamente).</p>
-<form class="go" id="f"><input id="url" type="url" placeholder="https://www.mercadolivre.com.br/..." required aria-label="Link do produto"><button>Analisar</button></form>
-<div class="queue" id="queue"></div>
-<div id="msg" class="mut" role="status"></div>
-<div class="toolbar" id="repsel"></div>
-<div id="report"><div class="empty">Carregando relatórios…</div></div>
-</div></section>
+<section data-view="ranking">
+<h2>Produtos analisados</h2>
+<p class="mut">Do maior para o menor potencial. Clique num produto para ver os detalhes.</p>
+<div class="legend" aria-label="Faixas da nota"><span class="fx f3">75–100 grande potencial</span><span class="fx f2">60–74 para analisar</span><span class="fx f1">40–59 razoável</span><span class="fx f0">0–39 ruim</span></div>
+<div class="card"><form class="novo" id="f"><input id="url" type="url" placeholder="Cole o link de um produto do Mercado Livre, Shopee ou Magalu" required aria-label="Link do produto"><button>Pedir análise</button></form>
+<div id="msg" class="mut" role="status"></div><div class="chips" id="queue"></div></div>
+<div class="grid" id="grid"><div class="empty">Carregando…</div></div>
+</section>
 
-<section class="band" id="monitor" style="background:var(--panel)"><div class="wrap">
+<section data-view="detalhe" hidden><div id="det"></div></section>
+
+<section data-view="monitor" hidden>
 <h2>Monitor diário</h2>
-<p class="mut" id="monmeta">Produtos acompanhados todo dia às 19h23. A venda por dia é estimada pela variação do número de avaliações (o ML arredonda o "vendidos").</p>
-<div class="toolbar"><input id="q" placeholder="Filtrar por nome ou categoria" aria-label="Filtrar"><select id="ord" aria-label="Ordenar"><option value="v">Mais venda/dia</option><option value="a">Mais avaliações</option><option value="p">Menor preço</option><option value="m">Maior custo máximo</option></select></div>
-<div class="scroll"><table class="stack" id="mon"><thead><tr><th>Produto</th><th>Categoria</th><th class="n">Preço</th><th class="n">Avaliações</th><th class="n">Vendidos (faixa)</th><th class="n">Venda/dia est.</th><th class="n">Custo máx. 25%</th></tr></thead><tbody></tbody></table></div>
+<p class="mut" id="monmeta"></p>
+<div class="toolbar"><input id="q" placeholder="Buscar produto ou categoria" aria-label="Buscar"><select id="ord" aria-label="Ordenar"><option value="v">Mais venda por dia</option><option value="a">Mais avaliações</option><option value="m">Maior margem possível</option><option value="p">Menor preço</option></select></div>
+<div class="card scroll"><table class="stack" id="mon"><thead><tr><th>Produto</th><th class="n">Preço</th><th class="n">Vendidos</th><th class="n">Venda/dia</th><th class="n">Pagar no máx.</th></tr></thead><tbody></tbody></table></div>
 <p class="mut" id="moncount"></p>
-</div></section>
+</section>
 
-<section class="band" id="calc"><div class="wrap">
-<h2>Calculadora de margem saindo de Campo Grande</h2>
+<section data-view="calc" hidden>
+<h2>Calculadora de margem (saindo de Campo Grande)</h2>
 <div class="card"><div class="calc">
 <div><label for="cp">Preço de venda (R$)</label><input id="cp" type="number" step="0.01" value="38.90"></div>
 <div><label for="cc">Comissão (%)</label><input id="cc" type="number" step="0.1" value="13"></div>
@@ -72,25 +103,120 @@ footer{color:var(--mut);font-size:13px}
 <div><label for="cu">Custo de compra (R$)</label><input id="cu" type="number" step="0.01" value="12"></div>
 <div><label for="cm">Margem alvo (%)</label><input id="cm" type="number" step="1" value="25"></div>
 </div>
-<div class="ficha" style="margin-top:16px"><div><span class="mut">Lucro por unidade</span><div class="res" id="rl">—</div><span class="mut" id="rlp"></span></div>
-<div><span class="mut">Custo máximo de compra para a margem alvo</span><div class="res" id="rm">—</div><span class="mut">DAS do MEI (R$ 82,05/mês) é fixo: dilua pelas vendas do mês.</span></div></div></div>
-</div></section>
+<div class="twocol" style="margin-top:16px"><div><span class="mut">Lucro por unidade</span><div class="res" id="rl">—</div><span class="mut" id="rlp"></span></div>
+<div><span class="mut">Pagar no máximo (para a margem alvo)</span><div class="res" id="rm">—</div><span class="mut">DAS do MEI (R$ 82,05/mês) é fixo: dilua pelas vendas do mês.</span></div></div></div>
+</section>
 
-<section class="band" id="avant" style="background:var(--panel)"><div class="wrap">
+<section data-view="comp" hidden>
 <h2>Radar x Avant Pro x JoomPulse</h2>
-<p class="mut">Comparação com as funções listadas nos sites da Avant Pro (avantpro.com.br/ml) e da JoomPulse (joompulse.com), lidos em 06/12/2026. Atualizada a cada versão do Radar.</p>
-<div class="toolbar"><span class="chip" id="avsum"></span></div>
-<div class="scroll"><table class="stack" id="av"><thead><tr><th>Função</th><th>Avant Pro</th><th>JoomPulse</th><th>Radar</th><th>Como está no Radar</th></tr></thead><tbody></tbody></table></div>
-</div></section>
-<footer class="band"><div class="wrap">Dados lidos das páginas públicas do Mercado Livre, Magalu e Shopee. <span class="tag c">confirmado</span> = lido na página; <span class="tag e">estimado</span> = cálculo ou suposição; <span class="tag n">não verificado</span> = canal sem acesso (Amazon).</div></footer>
+<p class="mut" id="avsum"></p>
+<div class="card scroll"><table class="stack" id="av"><thead><tr><th>Função</th><th>Avant Pro</th><th>JoomPulse</th><th>Radar</th><th>Como está no Radar</th></tr></thead><tbody></tbody></table></div>
+</section>
+<p class="mut" style="margin-top:30px"><span class="tag c">confirmado</span> lido na página · <span class="tag e">estimado</span> cálculo ou suposição · <span class="tag n">sem acesso</span> canal bloqueado</p>
+</main>
 
 <script>{
 const $=s=>document.querySelector(s);const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const num=v=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR');
-const tag=t=>t==='c'?'<span class="tag c">confirmado</span>':t==='e'?'<span class="tag e">estimado</span>':t==='n'?'<span class="tag n">não verificado</span>':'';
+const tag=t=>t==='c'?'<span class="tag c">confirmado</span>':t==='e'?'<span class="tag e">estimado</span>':t==='n'?'<span class="tag n">sem acesso</span>':'';
 const safeUrl=u=>/^https:\/\//.test(u||'')?esc(u):'#';
-let reports=[],cur=null,mon=[];
+let reports=[],mon=[];
+
+/* ---------- NOTA 0-100: conta fixa, 6 partes ---------- */
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(x,x0,x1)=>clamp((x-x0)/(x1-x0),0,1);
+const toNum=v=>{if(v==null)return null;if(typeof v==='number')return v;const s=String(v).replace(/\./g,'').replace(',','.').match(/[\d.]+/);return s?+s[0]:null};
+function vendasMes(r){const ms=(r.historico&&r.historico.meses||[]).filter(x=>!x.parcial);if(ms.length)return ms[ms.length-1].v/(r.historico.periodo==='ano'?12:1);const vd=/^\s*~?\s*\d/.test(String(r.vendaDia??''))?toNum(r.vendaDia):null;return vd?vd*30:null}
+function calcNota(r){
+ const c=[];
+ const vm=vendasMes(r);
+ c.push({n:'Demanda',max:25,v:vm==null?null:25*lerp(Math.log10(vm),Math.log10(30),Math.log10(3000)),why:vm==null?'sem vendas por mês ainda (conta metade)':`~${num(Math.round(vm))} vendas/mês do líder`});
+ const pc=toNum(r.precoFornecedor);let mg,mw;
+ if(pc!=null&&r.custoMax){mg=25*lerp(r.custoMax-pc,-2,6)*(1);mw=`fornecedor ${brl(pc)} x pagar no máx. ${brl(r.custoMax)}`}
+ else if(r.custoMax&&r.preco){const f=r.custoMax/r.preco;mg=25*lerp(f,.15,.38);mw=`pode pagar até ${Math.round(f*100)}% do preço; falta cotação real`}
+ else{mg=null;mw='sem preço e custo'}
+ c.push({n:'Margem',max:25,v:mg,why:mw});
+ const an=toNum(r.anuncios);const pp=r.ads&&r.ads.pctPatrocinado;
+ c.push({n:'Concorrência',max:20,v:an==null?null:20*(1-lerp(Math.log10(an),Math.log10(150),Math.log10(5000)))*(pp>30?.8:1),why:an==null?'sem contagem de anúncios':`${num(an)} anúncios${pp!=null?`, ${pp}% patrocinados`:''}`});
+ const ms=(r.historico&&r.historico.meses||[]).filter(x=>!x.parcial).map(x=>x.v);let cr=null,cw='sem histórico mês a mês (conta metade)';
+ if(ms.length>=4){const k=Math.min(3,Math.floor(ms.length/2));const a=ms.slice(-k).reduce((s,x)=>s+x,0)/k,b=ms.slice(-2*k,-k).reduce((s,x)=>s+x,0)/k;const g=b?a/b:1;cr=10*lerp(g,.7,1.5);cw=`últimos ${k} meses x ${k} anteriores: ${g>=1?'+':''}${Math.round((g-1)*100)}%`}
+ c.push({n:'Crescimento',max:10,v:cr,why:cw});
+ const rk=(r.riscos||[]).length;c.push({n:'Risco',max:10,v:clamp(10-2*rk,2,10),why:rk?`${rk} alerta(s) — ver Riscos`:'nenhum alerta'});
+ const op=r.operacao;c.push({n:'Operação',max:10,v:op&&op.pontos!=null?op.pontos:null,why:op&&op.motivo||'peso, tamanho e variações a medir (conta metade)'});
+ const np=r.notaPartes;if(np){const k=['demanda','margem','concorrencia','crescimento','risco','operacao'];c.forEach((x,i)=>{if(np[k[i]]!=null){x.v=+np[k[i]];x.why=(r.notaMotivos&&r.notaMotivos[k[i]])||x.why}})}
+ let tot=0;for(const x of c){tot+=x.v==null?x.max/2:x.v}
+ return {nota:r.nota!=null&&np?Math.round(+r.nota):Math.round(tot),partes:c};
+}
+const faixa=n=>n>=75?{c:'f3',t:'grande potencial',col:'var(--r3)'}:n>=60?{c:'f2',t:'para analisar',col:'var(--r2)'}:n>=40?{c:'f1',t:'razoável',col:'var(--r1)'}:{c:'f0',t:'ruim',col:'var(--r0)'};
+
+/* ---------- navegação ---------- */
+function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v||(v==='detalhe'&&b.dataset.v==='ranking')?'page':'false'));scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v});
+function route(){const h=location.hash.slice(1)||'ranking';if(h.startsWith('p/')){const r=reports.find(x=>x.id===h.slice(2));if(r){renderDet(r);show('detalhe');return}}show(['monitor','calc','comp'].includes(h)?h:'ranking')}
+addEventListener('hashchange',route);
+
+/* ---------- ranking ---------- */
+function renderGrid(){
+ const rs=reports.map(r=>({r,s:calcNota(r)})).sort((a,b)=>b.s.nota-a.s.nota);
+ $('#grid').innerHTML=rs.length?rs.map(({r,s})=>{const f=faixa(s.nota);return `<button class="pc" data-id="${esc(r.id)}"><div class="top"><div class="nota" style="background:${f.col}">${s.nota}<small>${f.t}</small></div><div><h3>${esc(r.titulo)}</h3><span class="mut">${esc(r.data||'')}</span></div></div>
+ <p>${esc(String(r.veredito||'').split(/(?<=\.)\s/)[0])}</p>
+ <div class="mini"><div><span>Preço líder</span><b>${brl(r.preco)}</b></div><div><span>Vendas/mês</span><b>${vendasMes(r)?num(Math.round(vendasMes(r))):'—'}</b></div><div><span>Pagar no máx.</span><b>${brl(r.custoMax)}</b></div><div><span>Anúncios</span><b>${esc(r.anuncios??'—')}</b></div></div></button>`}).join(''):'<div class="empty">Nenhum produto analisado ainda. Cole um link acima.</div>';
+ document.querySelectorAll('.pc').forEach(b=>b.onclick=()=>{location.hash='p/'+b.dataset.id});
+}
+
+const kfmt=v=>v>=1e6?(v/1e6).toFixed(1).replace('.',',')+' mi':v>=1e3?(v/1e3).toFixed(v>=1e4?0:1).replace('.',',')+' mil':String(Math.round(v));
+const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function chartHist(h){const ms=h.meses||[];if(!ms.length)return '';const W=760,H=260,L=10,B=34,T=26,bw=(W-2*L)/ms.length,mx=Math.max(...ms.map(x=>x.v))||1;
+return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vendas estimadas por mês">${ms.map((x,i)=>{const hh=(H-B-T)*x.v/mx,X=L+i*bw+bw*.18,w=bw*.64,Y=H-B-hh,[a,m]=x.m.split('-'),lb=x.l||(MES[+m-1]+(ms.length>12?'/'+a.slice(2):''));return `<rect class="${x.parcial?'p':'b'}" x="${X}" y="${Y}" width="${w}" height="${hh}" rx="3"><title>${lb}: ${num(x.v)} vendas estimadas${x.parcial?' (mês em andamento)':''}</title></rect><text class="v" x="${X+w/2}" y="${Y-6}" text-anchor="middle">${kfmt(x.v)}</text><text x="${X+w/2}" y="${H-B+18}" text-anchor="middle">${lb}${x.parcial?'*':''}</text>`}).join('')}<line x1="${L}" x2="${W-L}" y1="${H-B}" y2="${H-B}"/></svg></div>`}
+function blocoHist(r){const h=r.historico;if(!h)return `<h3>Linha do tempo</h3><div class="empty">Sem histórico ainda para este relatório.</div>`;
+const tot=(h.meses||[]).reduce((s,x)=>s+x.v,0);
+return `<h3>Linha do tempo do anúncio ${tag('e')}</h3><div class="kpis"><div class="kpi"><span>No ar desde (1ª avaliação)</span><b>${esc(h.desde)}</b></div><div class="kpi"><span>Tempo anunciado</span><b>${esc(h.tempo)}</b></div><div class="kpi"><span>Vendidos (ML) ${tag('c')}</span><b>${esc(h.vendidos)}</b></div><div class="kpi"><span>Faturamento estimado</span><b>${brl(h.faturamento)}</b></div></div>
+<p class="mut" style="margin:14px 0 4px">Vendas estimadas por ${esc(h.periodo||'mês')}, do início até hoje${(h.meses||[]).some(x=>x.parcial)?' (* mês em andamento)':''}</p>${chartHist(h)}<p class="mut">${esc(h.metodo)}</p>`}
+function blocoPrecos(r){const p=r.precos;if(!p)return '';const c=(t,x)=>`<div class="kpi"><span>${t}</span><b>${brl(x&&x.v)}</b><span>${esc(x&&x.onde||'')}</span></div>`;
+return `<h3>Preços do mesmo produto</h3><div class="kpis">${c('Mais barato',p.min)}${c('Mais caro',p.max)}${c('Preço que mais vende '+'',p.maisVende)}${c('Mediano',p.med)}</div><p class="mut">${esc(p.nota||'')}</p>`}
+function blocoTop(r){const t=r.top10||[];if(!t.length)return '';
+return `<h3>Top 10 anúncios e vendedores do mesmo produto</h3><div class="scroll"><table class="stack"><thead><tr><th class="n">#</th><th>Anúncio</th><th>Vendedor</th><th class="n">Preço</th><th>Vendidos</th><th class="n">Nota</th><th>Entrega</th><th>Patrocinado</th></tr></thead><tbody>${t.map((x,i)=>`<tr><td class="n">${i+1}</td><td><a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.titulo)}</a><br><span class="mut">${esc(x.canal||'ML')} · posição ${esc(x.pos)} na busca</span></td><td>${esc(x.vendedor||'não exibido')}${x.oficial?' <span class="tag c">loja oficial</span>':''}</td><td class="n">${brl(x.preco)}</td><td>${esc(x.vendidos)}</td><td class="n">${esc(x.nota||'—')}</td><td>${[x.full?'Full':'',x.fg?'frete grátis':''].filter(Boolean).join(', ')||'—'}</td><td>${x.ads?'<span class="tag e">sim</span>':'não'}</td></tr>`).join('')}</tbody></table></div>`}
+function blocoAds(r){const a=r.ads;if(!a)return '';
+return `<h3>Quanto investem em anúncio ${tag('e')}</h3><div class="kpis"><div class="kpi"><span>Vagas patrocinadas na busca ${tag('c')}</span><b>${esc(a.pctPatrocinado)}%</b><span>${esc(a.vagas)}</span></div><div class="kpi"><span>Patrocinados entre os 12 primeiros ${tag('c')}</span><b>${esc(a.top12)}</b></div><div class="kpi"><span>% do faturamento em Ads (quem anuncia)</span><b>${esc(a.tacos)}</b></div>${a.gastoMes?`<div class="kpi"><span>Ads de quem anuncia, por mês</span><b>${esc(a.gastoMes)}</b></div>`:''}</div>
+<p>${esc(a.leitura||'')}</p><p class="mut">Quem aparece patrocinado: ${esc((a.patrocinadores||[]).join(', '))}</p><p class="mut">${esc(a.metodo)}</p>`}
+
+function sec(t,body,open){return body?`<details class="sec"${open?' open':''}><summary>${t}</summary><div>${body}</div></details>`:''}
+function renderDet(r){
+ const s=calcNota(r),f=faixa(s.nota);
+ const mk=(r.marketplaces||[]).map(m=>`<tr><td>${esc(m.canal)} ${tag(m.fonte)}</td><td class="n">${brl(m.min)}</td><td class="n">${brl(m.med)}</td><td class="n">${brl(m.max)}</td><td>${esc(m.vendedores??'—')}</td><td>${esc(m.vendas??'—')}</td></tr>`).join('');
+ const fo=(r.fornecedores||[]).map(x=>`<tr><td>${esc(x.nome)}</td><td>${esc(x.tipo)}</td><td>${esc(x.local||'—')}</td><td>${esc(x.info)}</td><td>${tag(x.fonte)}</td></tr>`).join('');
+ const sn=(r.subnichos||[]).map(x=>`<tr><td>${esc(x.nome)}</td><td class="n">${esc(x.indice)}</td><td>${esc(x.porque)}</td></tr>`).join('');
+ const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+ const strip=h=>h.replace(/^<h3>[\s\S]*?<\/h3>/,'');
+ $('#det').innerHTML=`<button class="sec back" onclick="location.hash='ranking'">← Voltar para a lista</button>
+ <div class="card"><div class="hero"><div class="big" style="background:${f.col}">${s.nota}<small>${f.t}</small></div>
+ <div><span class="mut">${esc(r.data||'')} · <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">abrir anúncio</a></span><h2 style="margin-top:4px">${esc(r.titulo)}</h2><p style="margin:6px 0 0">${esc(r.veredito)}</p></div></div>
+ <div class="kpis"><div class="kpi"><span>Preço do líder</span><b>${brl(r.preco)}</b></div><div class="kpi"><span>Vendas/mês (líder)</span><b>${vendasMes(r)?num(Math.round(vendasMes(r))):'—'}</b></div><div class="kpi"><span>Pagar no máx. (25%)</span><b>${brl(r.custoMax)}</b></div><div class="kpi"><span>Anúncios concorrentes</span><b>${esc(r.anuncios??'—')}</b></div></div>
+ <h3 style="margin-top:18px">Como a nota foi calculada</h3>
+ <div class="comp">${s.partes.map(p=>`<div class="row"><span>${p.n}</span><div class="bar"><i style="width:${p.v==null?50:Math.round(p.v/p.max*100)}%;${p.v==null?'opacity:.35':''}"></i></div><b>${p.v==null?'—':Math.round(p.v)}/${p.max}</b><span class="why">${esc(p.why)}</span></div>`).join('')}</div></div>
+ ${sec('Riscos e alertas',r.riscos&&r.riscos.length?`<ul class="l">${li(r.riscos)}</ul>`:'',true)}
+ ${sec('Vendas mês a mês',r.historico?strip(blocoHist(r)):'')}
+ ${sec('Preços e top 10 concorrentes',(r.precos?strip(blocoPrecos(r)):'')+(r.top10&&r.top10.length?strip(blocoTop(r)):''))}
+ ${sec('Quanto gastam em anúncio',r.ads?strip(blocoAds(r)):'')}
+ ${sec('Mesmo produto em outros marketplaces',mk?`<div class="scroll"><table class="stack"><thead><tr><th>Canal</th><th class="n">Mín.</th><th class="n">Mediano</th><th class="n">Máx.</th><th>Vendedores</th><th>Vendas</th></tr></thead><tbody>${mk}</tbody></table></div>`:'')}
+ ${sec('Onde comprar',fo?`<div class="scroll"><table class="stack"><thead><tr><th>Fornecedor</th><th>Tipo</th><th>Local</th><th>O que se sabe</th><th>Status</th></tr></thead><tbody>${fo}</tbody></table></div>`:'<p class="mut">Ainda sem fornecedor.</p>')}
+ ${sec('Ideias de variação (subnichos)',sn?`<div class="scroll"><table class="stack"><thead><tr><th>Ideia</th><th class="n">0–100</th><th>Por quê</th></tr></thead><tbody>${sn}</tbody></table></div>`:'')}
+ ${sec('Quem compra',r.persona&&r.persona.length?`<ul class="l">${li(r.persona)}</ul>`:'')}`;
+}
+
+/* ---------- monitor ---------- */
+function renderMon(){const q=$('#q').value.toLowerCase(),o=$('#ord').value;let rows=mon.filter(m=>(m.t+' '+m.c).toLowerCase().includes(q));
+rows.sort((a,b)=>o==='v'?(b.vd??-1)-(a.vd??-1)||b.a-a.a:o==='a'?b.a-a.a:o==='p'?a.p-b.p:(b.cm/b.p)-(a.cm/a.p));
+$('#mon tbody').innerHTML=rows.slice(0,100).map(m=>`<tr><td><a href="${safeUrl(m.u)}" target="_blank" rel="noopener">${esc(m.t)}</a><br><span class="mut">${esc(m.c)}</span></td><td class="n">${brl(m.p)}</td><td class="n">+${num(m.s)}</td><td class="n">${m.vd==null?'<span class="mut">amanhã</span>':num(m.vd)}</td><td class="n">${brl(m.cm)}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Nada encontrado.</td></tr>';
+$('#moncount').textContent=`Mostrando ${Math.min(100,rows.length)} de ${rows.length}. Use a busca para achar outros.`}
+$('#q').addEventListener('input',renderMon);$('#ord').addEventListener('change',renderMon);
+
+/* ---------- calculadora ---------- */
+function calc(){const p=+$('#cp').value,c=+$('#cc').value/100,f=+$('#cf').value,e=+$('#ce').value,u=+$('#cu').value,m=+$('#cm').value/100;const l=p*(1-c)-f-e-u;$('#rl').textContent=brl(l);$('#rlp').textContent=p?('Margem de '+(l/p*100).toFixed(1).replace('.',',')+'% sobre o preço'):'';$('#rm').textContent=brl(p*(1-c-m)-f-e)}
+document.querySelectorAll('.calc input').forEach(i=>i.addEventListener('input',calc));calc();
+
+/* ---------- comparativo ---------- */
 const AV=[
 // [função, Avant Pro, JoomPulse, Radar, como está]
 ['Indicação de produtos campeões / busca avançada','sim','sim','tem','Caçador leu 704 subcategorias de Mais vendidos; filtros por preço, vendas, nota'],
@@ -128,50 +254,11 @@ const lab={tem:'<span class="tag c">tem</span>',parcial:'<span class="tag e">par
 $('#av tbody').innerHTML=AV.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${lab[r[3]]}</td><td>${esc(r[4])}</td></tr>`).join('');
 const comp=AV.filter(r=>r[1]==='sim'||r[2]==='sim'),cnt=k=>comp.filter(r=>r[3]===k).length;$('#avsum').textContent=`Das ${comp.length} funções que Avant Pro e/ou JoomPulse têm: ${cnt('tem')} temos, ${cnt('parcial')} parciais, ${cnt('falta')} faltam. Exclusivas do Radar: ${AV.length-comp.length}.`;
 
-function calc(){const p=+$('#cp').value,c=+$('#cc').value/100,f=+$('#cf').value,e=+$('#ce').value,u=+$('#cu').value,m=+$('#cm').value/100;const l=p*(1-c)-f-e-u;$('#rl').textContent=brl(l);$('#rlp').textContent=p?('Margem de '+(l/p*100).toFixed(1).replace('.',',')+'% sobre o preço'):'';$('#rm').textContent=brl(p*(1-c-m)-f-e)}
-document.querySelectorAll('.calc input').forEach(i=>i.addEventListener('input',calc));calc();
-
-const kfmt=v=>v>=1e6?(v/1e6).toFixed(1).replace('.',',')+' mi':v>=1e3?(v/1e3).toFixed(v>=1e4?0:1).replace('.',',')+' mil':String(Math.round(v));
-const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-function chartHist(h){const ms=h.meses||[];if(!ms.length)return '';const W=760,H=260,L=10,B=34,T=26,bw=(W-2*L)/ms.length,mx=Math.max(...ms.map(x=>x.v))||1;
-return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Vendas estimadas por mês">${ms.map((x,i)=>{const hh=(H-B-T)*x.v/mx,X=L+i*bw+bw*.18,w=bw*.64,Y=H-B-hh,[a,m]=x.m.split('-'),lb=x.l||(MES[+m-1]+(ms.length>12?'/'+a.slice(2):''));return `<rect class="${x.parcial?'p':'b'}" x="${X}" y="${Y}" width="${w}" height="${hh}" rx="3"><title>${lb}: ${num(x.v)} vendas estimadas${x.parcial?' (mês em andamento)':''}</title></rect><text class="v" x="${X+w/2}" y="${Y-6}" text-anchor="middle">${kfmt(x.v)}</text><text x="${X+w/2}" y="${H-B+18}" text-anchor="middle">${lb}${x.parcial?'*':''}</text>`}).join('')}<line x1="${L}" x2="${W-L}" y1="${H-B}" y2="${H-B}"/></svg></div>`}
-function blocoHist(r){const h=r.historico;if(!h)return `<h3>Linha do tempo</h3><div class="empty">Sem histórico ainda para este relatório.</div>`;
-const tot=(h.meses||[]).reduce((s,x)=>s+x.v,0);
-return `<h3>Linha do tempo do anúncio ${tag('e')}</h3><div class="kpis"><div class="kpi"><span>No ar desde (1ª avaliação)</span><b>${esc(h.desde)}</b></div><div class="kpi"><span>Tempo anunciado</span><b>${esc(h.tempo)}</b></div><div class="kpi"><span>Vendidos (ML) ${tag('c')}</span><b>${esc(h.vendidos)}</b></div><div class="kpi"><span>Faturamento estimado</span><b>${brl(h.faturamento)}</b></div></div>
-<p class="mut" style="margin:14px 0 4px">Vendas estimadas por ${esc(h.periodo||'mês')}, do início até hoje${(h.meses||[]).some(x=>x.parcial)?' (* mês em andamento)':''}</p>${chartHist(h)}<p class="mut">${esc(h.metodo)}</p>`}
-function blocoPrecos(r){const p=r.precos;if(!p)return '';const c=(t,x)=>`<div class="kpi"><span>${t}</span><b>${brl(x&&x.v)}</b><span>${esc(x&&x.onde||'')}</span></div>`;
-return `<h3>Preços do mesmo produto</h3><div class="kpis">${c('Mais barato',p.min)}${c('Mais caro',p.max)}${c('Preço que mais vende '+'',p.maisVende)}${c('Mediano',p.med)}</div><p class="mut">${esc(p.nota||'')}</p>`}
-function blocoTop(r){const t=r.top10||[];if(!t.length)return '';
-return `<h3>Top 10 anúncios e vendedores do mesmo produto</h3><div class="scroll"><table class="stack"><thead><tr><th class="n">#</th><th>Anúncio</th><th>Vendedor</th><th class="n">Preço</th><th>Vendidos</th><th class="n">Nota</th><th>Entrega</th><th>Patrocinado</th></tr></thead><tbody>${t.map((x,i)=>`<tr><td class="n">${i+1}</td><td><a href="${safeUrl(x.url)}" target="_blank" rel="noopener">${esc(x.titulo)}</a><br><span class="mut">${esc(x.canal||'ML')} · posição ${esc(x.pos)} na busca</span></td><td>${esc(x.vendedor||'não exibido')}${x.oficial?' <span class="tag c">loja oficial</span>':''}</td><td class="n">${brl(x.preco)}</td><td>${esc(x.vendidos)}</td><td class="n">${esc(x.nota||'—')}</td><td>${[x.full?'Full':'',x.fg?'frete grátis':''].filter(Boolean).join(', ')||'—'}</td><td>${x.ads?'<span class="tag e">sim</span>':'não'}</td></tr>`).join('')}</tbody></table></div>`}
-function blocoAds(r){const a=r.ads;if(!a)return '';
-return `<h3>Quanto investem em anúncio ${tag('e')}</h3><div class="kpis"><div class="kpi"><span>Vagas patrocinadas na busca ${tag('c')}</span><b>${esc(a.pctPatrocinado)}%</b><span>${esc(a.vagas)}</span></div><div class="kpi"><span>Patrocinados entre os 12 primeiros ${tag('c')}</span><b>${esc(a.top12)}</b></div><div class="kpi"><span>% do faturamento em Ads (quem anuncia)</span><b>${esc(a.tacos)}</b></div>${a.gastoMes?`<div class="kpi"><span>Ads de quem anuncia, por mês</span><b>${esc(a.gastoMes)}</b></div>`:''}</div>
-<p>${esc(a.leitura||'')}</p><p class="mut">Quem aparece patrocinado: ${esc((a.patrocinadores||[]).join(', '))}</p><p class="mut">${esc(a.metodo)}</p>`}
-function renderReport(){const r=cur;if(!r){$('#report').innerHTML='<div class="empty">Nenhum relatório ainda. Cole um link acima.</div>';return}
-const mk=(r.marketplaces||[]).map(m=>`<tr><td>${esc(m.canal)} ${tag(m.fonte)}</td><td class="n">${brl(m.min)}</td><td class="n">${brl(m.med)}</td><td class="n">${brl(m.max)}</td><td class="n">${esc(m.vendedores??'—')}</td><td>${esc(m.vendas??'—')}</td></tr>`).join('');
-const fo=(r.fornecedores||[]).map(f=>`<tr><td>${esc(f.nome)}</td><td>${esc(f.tipo)}</td><td>${esc(f.local||'—')}</td><td>${esc(f.info)}</td><td>${tag(f.fonte)}</td></tr>`).join('');
-const sn=(r.subnichos||[]).map(s=>`<tr><td>${esc(s.nome)}</td><td style="width:30%"><div class="bar"><i style="width:${Math.max(0,Math.min(100,+s.indice||0))}%"></i></div></td><td class="n">${esc(s.indice)}</td><td>${esc(s.porque)}</td></tr>`).join('');
-const li=a=>(a||[]).map(x=>`<li>${esc(x)}</li>`).join('');
-$('#report').innerHTML=`<article class="card"><div class="ficha"><div><span class="mut">${esc(r.data)} · <a href="${safeUrl(r.url)}" target="_blank" rel="noopener">abrir anúncio</a></span><h2 style="margin-top:6px">${esc(r.titulo)}</h2><p>${esc(r.veredito)}</p></div>
-<div><div class="score"><b>${esc(r.nota??'—')}</b><span class="mut">nota de 0 a 100 ${tag('e')}</span></div>
-<div class="kpis"><div class="kpi"><span>Preço líder ML</span><b>${brl(r.preco)}</b></div><div class="kpi"><span>Venda/dia estimada</span><b>${esc(r.vendaDia??'—')}</b></div><div class="kpi"><span>Custo máx. (25%)</span><b>${brl(r.custoMax)}</b></div><div class="kpi"><span>Anúncios no ML</span><b>${esc(r.anuncios??'—')}</b></div></div></div></div>
-${blocoHist(r)}${blocoPrecos(r)}${blocoTop(r)}${blocoAds(r)}
-<h3>Mesmo produto em cada marketplace</h3><div class="scroll"><table class="stack"><thead><tr><th>Canal</th><th class="n">Mín.</th><th class="n">Mediano</th><th class="n">Máx.</th><th class="n">Vendedores</th><th>Vendas visíveis</th></tr></thead><tbody>${mk}</tbody></table></div>
-<h3>Onde comprar</h3><div class="scroll"><table class="stack"><thead><tr><th>Fornecedor</th><th>Tipo</th><th>Local</th><th>O que se sabe</th><th>Status</th></tr></thead><tbody>${fo||'<tr><td colspan="5" class="mut">Ainda sem fornecedor.</td></tr>'}</tbody></table></div>
-<h3>Subnichos e variações (demanda x concorrência)</h3><div class="scroll"><table class="stack"><thead><tr><th>Ideia</th><th>Índice</th><th class="n">0–100</th><th>Por quê</th></tr></thead><tbody>${sn}</tbody></table></div>
-<div class="ficha"><div><h3>Quem compra (pelas avaliações reais)</h3><ul class="l">${li(r.persona)}</ul></div><div><h3>Riscos e alertas</h3><ul class="l">${li(r.riscos)}</ul></div></div>
-<details style="margin-top:12px"><summary>Estados</summary><p>${esc(r.estados||'Em construção (V4): Google Trends por estado e origem dos vendedores.')}</p></details></article>`}
-function renderSel(){$('#repsel').innerHTML=reports.map((r,i)=>`<button class="sec" data-i="${i}" aria-pressed="${r===cur}">${esc(String(r.titulo||'').slice(0,38))}</button>`).join('');$('#repsel').querySelectorAll('button').forEach(b=>b.onclick=()=>{cur=reports[+b.dataset.i];renderSel();renderReport()})}
-function renderMon(){const q=$('#q').value.toLowerCase(),o=$('#ord').value;let rows=mon.filter(m=>(m.t+' '+m.c).toLowerCase().includes(q));
-rows.sort((a,b)=>o==='v'?(b.vd??-1)-(a.vd??-1):o==='a'?b.a-a.a:o==='p'?a.p-b.p:b.cm-a.cm);
-$('#mon tbody').innerHTML=rows.slice(0,200).map(m=>`<tr><td><a href="${safeUrl(m.u)}" target="_blank" rel="noopener">${esc(m.t)}</a></td><td>${esc(m.c)}</td><td class="n">${brl(m.p)}</td><td class="n">${num(m.a)}</td><td class="n">${num(m.s)}</td><td class="n">${m.vd==null?'aguardando 2º dia':num(m.vd)}</td><td class="n">${brl(m.cm)}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Nada encontrado.</td></tr>';
-$('#moncount').textContent=`Mostrando ${Math.min(200,rows.length)} de ${rows.length} produtos.`}
-$('#q').addEventListener('input',renderMon);$('#ord').addEventListener('change',renderMon);
-(async()=>{
-fetch('/api/monitor').then(r=>r.json()).then(v=>{mon=v.rows||[];$('#monmeta').textContent=`${mon.length} produtos acompanhados · última coleta ${v.data||''} · próxima às 19h23. Venda/dia estimada pela variação das avaliações.`;renderMon()}).catch(()=>{$('#moncount').textContent='Não consegui carregar o monitor.'});
-async function loadReports(){try{const r=await fetch('/api/relatorios');if(r.status===401){location.href='/login';return}const v=await r.json();reports=v||[];const id=cur&&cur.id;cur=reports.find(x=>x.id===id)||reports[0]||null;renderSel();renderReport()}catch(e){$('#report').innerHTML='<div class="empty">Não consegui carregar os relatórios. Recarregue a página.</div>'}}
+/* ---------- dados ---------- */
+fetch('/api/monitor').then(r=>r.json()).then(v=>{mon=v.rows||[];$('#monmeta').textContent=`${mon.length} produtos acompanhados todo dia às 19h23 · última coleta ${v.data||''}. Venda/dia é estimada pela variação das avaliações.`;renderMon()}).catch(()=>{$('#moncount').textContent='Não consegui carregar o monitor.'});
+async function loadReports(){try{const r=await fetch('/api/relatorios');if(r.status===401){location.href='/login';return}reports=await r.json()||[];renderGrid();if(location.hash.startsWith('#p/'))route()}catch(e){$('#grid').innerHTML='<div class="empty">Não consegui carregar. Recarregue a página.</div>'}}
 async function loadQueue(){try{const v=await (await fetch('/api/pedidos')).json();$('#queue').innerHTML=(v||[]).map(p=>`<span class="chip">${esc(p.status)} · ${esc((p.url||'').replace(/^https:\/\/(www\.)?/,'').slice(0,40))}</span>`).join('')}catch(e){}}
-loadReports();loadQueue();setInterval(()=>{loadReports();loadQueue()},60000);
+loadReports().then(route);loadQueue();setInterval(()=>{loadReports();loadQueue()},120000);
 $('#f').addEventListener('submit',async e=>{e.preventDefault();const u=$('#url').value.trim();if(!/^https:\/\/([a-z0-9-]+\.)*(mercadolivre\.com\.br|shopee\.com\.br|magazineluiza\.com\.br)\//i.test(u)){$('#msg').textContent='Use um link do Mercado Livre, Shopee ou Magalu.';return}
-try{const r=await fetch('/api/pedidos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:u})});if(!r.ok)throw 0;$('#msg').textContent='Pedido na fila. O relatório aparece aqui quando estiver pronto.';$('#url').value='';loadQueue()}catch(err){$('#msg').textContent='Não consegui salvar o pedido. Tente de novo.'}});
-})();
+try{const r=await fetch('/api/pedidos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:u})});if(!r.ok)throw 0;$('#msg').textContent='Pedido na fila. A análise aparece aqui quando estiver pronta.';$('#url').value='';loadQueue()}catch(err){$('#msg').textContent='Não consegui salvar o pedido. Tente de novo.'}});
 }</script></body></html>
