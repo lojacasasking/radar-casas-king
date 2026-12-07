@@ -71,7 +71,7 @@ async function enviar(url, obs, tabId) {
     const d = r.dados;
     await guardaRecente({ chave: ids.chave, url, titulo: (obs && obs.titulo) || ids.anuncio || ids.up || ids.produto, estado: d.estado, link: d.link, quando: new Date().toISOString() });
     await chrome.storage.session.set({ ["envio:" + ids.chave]: { ...d, quando: Date.now() } });
-    const fresca = d.estado === "pronto" && d.analiseRapida && Date.now() - Date.parse(d.analiseRapida) < VALIDADE_MS;
+    const fresca = d.estado === "pronto" && d.analiseRapida && (d.analiseVersao || 0) >= 3 && Date.now() - Date.parse(d.analiseRapida) < VALIDADE_MS;
     const { filaAuto } = await chrome.storage.local.get("filaAuto");
     if (!fresca && filaAuto !== false) {
       let pedido = null;

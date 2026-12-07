@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       }
     }
     const rel = await achaRelatorio(ids);
-    if (rel) return NextResponse.json({ estado: "pronto", mensagem: "Análise disponível — abrir resultado.", relatorio: rel.id, link: "/#p/" + encodeURIComponent(rel.id), analiseRapida: (rel.dados as { analiseRapida?: { quando?: string } })?.analiseRapida?.quando ?? null, ids, observacao });
+    if (rel) return NextResponse.json({ estado: "pronto", mensagem: "Análise disponível — abrir resultado.", relatorio: rel.id, link: "/#p/" + encodeURIComponent(rel.id), analiseRapida: (rel.dados as { analiseRapida?: { quando?: string } })?.analiseRapida?.quando ?? null, analiseVersao: (rel.dados as { analiseRapida?: { versao?: number } })?.analiseRapida?.versao ?? null, ids, observacao });
     const ped = await achaPedido(ids);
     if (ped && ped.status !== "erro") return NextResponse.json({ estado: "na_fila", mensagem: "Análise recebida — processamento em andamento.", pedido: ped.id, desde: ped.criado, link: "/#ranking", ids, observacao });
     const ins = await d.from("pedidos").insert({ url: u.href, status: "na fila" }).select("id, criado").single();

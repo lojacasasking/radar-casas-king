@@ -1,6 +1,6 @@
 # RADAR CASAS KING — Analisador de Marketplaces (extensão do Chrome)
 
-Versão 0.2.0 — Mercado Livre, com análise completa em 1 a 3 minutos.
+Versão 0.3.0 — Mercado Livre: análise completa em 1 a 3 minutos e vendas estimadas por dia.
 
 ## Instalar (5 passos)
 1. Baixe o arquivo `radar-casas-king-extensao.zip` e descompacte (botão direito > Extrair tudo). Vai aparecer a pasta `radar-casas-king-extensao`.

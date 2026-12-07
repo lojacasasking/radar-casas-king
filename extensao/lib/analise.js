@@ -121,5 +121,30 @@
     return { desde, meses: out, tendencia, amostra: amostra.length, faturamento: typeof preco === "number" ? Math.round(out.reduce((a, x) => a + x.v, 0) * preco) : null,
       metodo: `Estimativa: datas reais de ${amostra.length} avaliações ${amostra === baixas ? "de 1 a 3 estrelas" : ""} lidas no ML dão o formato da curva; o total foi escalado para os vendidos que o ML mostra (${total.toLocaleString("pt-BR")}, arredondado). Faturamento usa o preço de hoje. Supõe que a proporção de avaliações por venda é estável.`.replace("  ", " ") };
   }
-  g.RCK_AN = { TZ, PERIODOS, intervalo, anterior, noPeriodo, dataBR, dataHoraBR, estatPrecos, alteracoes, faixaVendidos, estimativaVendas, calculaLucro, inicioDia, historicoPorAvaliacoes, brl };
+
+  /* Vendas por dia de UM anúncio: avaliações (todas as notas) por dia × proporção vendidos ÷ avaliações. As avaliações chegam alguns dias depois da compra.
+     Cobertura: do primeiro dia inteiro lido até hoje; antes disso, sem dado (não é zero). */
+  const diaLocal = (ms) => new Date(ms + OFF).toISOString().slice(0, 10);
+  function vendasPorDia(datasISO, vendidos, avaliacoes, agora, completo) {
+    if (!datasISO || !datasISO.length || !vendidos || !avaliacoes) return null;
+    agora = agora || Date.now();
+    const contagem = {}; let min = Infinity;
+    for (const iso of datasISO) { const t = Date.parse(iso); if (isNaN(t)) continue; min = Math.min(min, t); const k = diaLocal(t); contagem[k] = (contagem[k] || 0) + 1; }
+    if (!isFinite(min)) return null;
+    const inicio = completo ? diaLocal(min) : diaLocal(inicioDia(min) + DIA); // o dia mais antigo pode estar incompleto
+    for (const k of Object.keys(contagem)) if (k < inicio) delete contagem[k];
+    const razao = Math.round((vendidos / avaliacoes) * 100) / 100;
+    return { inicio, ate: diaLocal(agora), contagem, razao, avaliacoesLidas: datasISO.length,
+      metodo: `Estimativa: avaliações publicadas por dia (todas as notas, ${datasISO.length} lidas) × ${String(razao).replace(".", ",")} vendas por avaliação (vendidos ${vendidos.toLocaleString("pt-BR")} arredondado ÷ ${avaliacoes.toLocaleString("pt-BR")} avaliações). A avaliação chega alguns dias depois da compra, então o dia exato pode variar.` };
+  }
+  // série do período: só dias cobertos; dias fora da cobertura ficam fora (não viram zero)
+  function serieDiaria(vd, iv) {
+    if (!vd) return null;
+    const ini = Math.max(isFinite(iv.de) ? iv.de : -Infinity, Date.parse(vd.inicio + "T00:00:00-04:00")), fim = Math.min(iv.ate, Date.parse(vd.ate + "T23:59:59-04:00"));
+    const dias = [];
+    for (let t = inicioDia(ini); t <= fim; t += DIA) { const k = diaLocal(t); dias.push({ d: k, av: vd.contagem[k] || 0, v: Math.round((vd.contagem[k] || 0) * vd.razao * 10) / 10, parcial: k === diaLocal(Date.now()) }); }
+    const pedidoDias = isFinite(iv.de) ? Math.round((iv.ate - iv.de) / DIA) : null;
+    return { dias, unidades: Math.round(dias.reduce((a, x) => a + x.v, 0)), cobertos: dias.length, pedidos: pedidoDias, foraDaCobertura: isFinite(iv.de) && iv.de < Date.parse(vd.inicio + "T00:00:00-04:00") };
+  }
+  g.RCK_AN = { TZ, PERIODOS, intervalo, anterior, noPeriodo, dataBR, dataHoraBR, estatPrecos, alteracoes, faixaVendidos, estimativaVendas, calculaLucro, inicioDia, historicoPorAvaliacoes, brl, vendasPorDia, serieDiaria, diaLocal };
 })(typeof self !== "undefined" ? self : globalThis);

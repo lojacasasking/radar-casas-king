@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     const r = rel?.dados as Record<string, unknown> | undefined;
     return NextResponse.json({
       ids,
-      relatorio: rel ? { id: rel.id, titulo: r?.titulo ?? null, data: r?.data ?? null, nota: r?.nota ?? null, notaConfianca: r?.notaConfianca ?? null, analiseRapida: r?.analiseRapida ?? null, top10: r?.top10 ?? null, ads: r?.ads ?? null, anuncios: r?.anuncios ?? null, notaFatores: r?.notaFatores ?? null, notaPartes: r?.notaPartes ?? null,
+      relatorio: rel ? { id: rel.id, titulo: r?.titulo ?? null, data: r?.data ?? null, nota: r?.nota ?? null, notaConfianca: r?.notaConfianca ?? null, analiseRapida: r?.analiseRapida ?? null, vendasDiarias: r?.vendasDiarias ?? null, preco: r?.preco ?? null, top10: r?.top10 ?? null, ads: r?.ads ?? null, anuncios: r?.anuncios ?? null, notaFatores: r?.notaFatores ?? null, notaPartes: r?.notaPartes ?? null,
         veredito: r?.veredito ?? null, custoMax: r?.custoMax ?? null, vendaDia: r?.vendaDia ?? null, riscos: r?.riscos ?? null, historico: r?.historico ?? null,
         precos: r?.precos ?? null, marketplaces: r?.marketplaces ?? null, fornecedores: r?.fornecedores ?? null, link: "/#p/" + encodeURIComponent(rel.id) } : null,
       pedido: ped ? { id: ped.id, status: ped.status, criado: ped.criado } : null,

@@ -83,20 +83,21 @@
   async function avaliacoes(itemId, progresso) {
     const base = `https://www.mercadolivre.com.br/noindex/catalog/reviews/${itemId}/search?objectId=${itemId}&denounce_item_id=${itemId}&siteId=MLB&isItem=true&limit=15&x-is-webview=false&source_platform=%2Fweb%2Fdesktop&vppViewType=upp&order=dateCreated`;
     const vistos = {}; let paginas = 0;
+    const recentes = []; let completo = false;
     async function filtro(r, maxPag) {
       for (let p = 0; p < maxPag; p++) {
         let j; try { j = JSON.parse(await texto(base + (r ? "&rating=" + r : "") + "&offset=" + p * 15, 15000)); } catch (e) { break; }
         const rv = j.reviews || []; paginas++;
-        for (const x of rv) { const e = x.actions && x.actions[0] && x.actions[0].track && x.actions[0].track.event_data && x.actions[0].track.event_data.review; if (e) vistos[e.review_id] = { d: e.created_date.slice(0, 10), r: e.rate }; }
-        if (rv.length < 15) break;
+        for (const x of rv) { const e = x.actions && x.actions[0] && x.actions[0].track && x.actions[0].track.event_data && x.actions[0].track.event_data.review; if (e) { vistos[e.review_id] = { d: e.created_date.slice(0, 10), r: e.rate }; if (!r) recentes.push(e.created_date); } }
+        if (rv.length < 15) { if (!r) completo = true; break; }
         if (progresso && paginas % 5 === 0) progresso(paginas);
         await dorme(PAUSA);
       }
     }
     // notas 1–3 são poucas e alcançam meses antigos: dão o formato da curva com poucas páginas
-    await Promise.all([filtro(1, 40), filtro(2, 40), filtro(3, 40)]);
-    if (Object.keys(vistos).length < 15) await filtro(0, 20); // poucas notas baixas: usa as mais recentes de todas as notas
-    return { lista: Object.values(vistos), paginas };
+    // todas as notas, das mais novas para as mais antigas (o ML entrega ~300): vendas por dia dos últimos meses
+    await Promise.all([filtro(0, 30), filtro(1, 40), filtro(2, 40), filtro(3, 40)]);
+    return { lista: Object.values(vistos), recentes, completo, paginas };
   }
 
   /* ---------- 4. montar o relatório ---------- */
@@ -106,6 +107,7 @@
     const lucro = AN.calculaLucro((g.MARKETPLACES || []).find((m) => m.id === "ml_classico"), { preco: anuncio.preco, custo: 0, embalagem: 1, ads: 5, perdas: 2, alvo: 25 });
     const custoMax = lucro ? Math.max(0, Math.round(lucro.pagarMax * 100) / 100) : null;
     const vm = h && h.meses.filter((m) => !m.parcial).slice(-1)[0];
+    const vd = AN.vendasPorDia(hist.recentes, total, anuncio.avaliacoes, agora, hist.completo);
     const riscos = [];
     if (anuncio.preco < 79) riscos.push("Abaixo de R$ 79 a taxa fixa do ML pesa no preço.");
     if (busca && busca.ads.pctPatrocinado >= 40) riscos.push(`${busca.ads.pctPatrocinado}% dos anúncios da busca são pagos: vender vai exigir investir em anúncios.`);
@@ -120,6 +122,7 @@
     return {
       titulo: anuncio.titulo, preco: anuncio.preco, anuncios: busca ? busca.anuncios : null,
       vendaDia: vm ? `~${Math.round(vm.v / 30)}/dia (este anúncio, ${vm.m})` : null,
+      vendasDiarias: vd,
       historico: h ? { desde: h.desde, meses: h.meses, metodo: h.metodo, faturamento: h.faturamento } : null,
       precos: busca ? busca.precos : null, top10: busca ? busca.top10 : null, ads: busca ? busca.ads : null,
       custoMax, custoMaxBase: "ML Clássico, 25% de margem, 5% anúncios, 2% perdas, R$ 1 embalagem",
@@ -138,11 +141,11 @@
     const termo = termoBusca(anuncio.titulo);
     try { busca = await passo(2, "lendo os concorrentes", async () => resumoBusca(lerBuscaHtml(await texto("https://lista.mercadolivre.com.br/" + encodeURIComponent(termo.replace(/ /g, "-")))), termo, anuncio.itemId)); }
     catch (e) { erroBusca = e.message; }
-    let hist = { lista: [], paginas: 0 };
+    let hist = { lista: [], recentes: [], paginas: 0 };
     if (anuncio.itemId) hist = await passo(3, "lendo o histórico de vendas", () => avaliacoes(anuncio.itemId, (p) => aviso(3, `lendo o histórico de vendas (${p} páginas)`)));
     aviso(4, "calculando e salvando");
     const dados = montar(anuncio, busca, hist, Date.now());
-    dados.analiseRapida = { quando: new Date().toISOString(), duracaoSeg: Math.round((Date.now() - t0) / 1000), etapas, paginasAvaliacoes: hist.paginas, termoBusca: termo, erroBusca, metodo: "Coletado pela extensão RADAR CASAS KING a partir das páginas públicas do Mercado Livre" };
+    dados.analiseRapida = { versao: 3, quando: new Date().toISOString(), duracaoSeg: Math.round((Date.now() - t0) / 1000), etapas, paginasAvaliacoes: hist.paginas, termoBusca: termo, erroBusca, metodo: "Coletado pela extensão RADAR CASAS KING a partir das páginas públicas do Mercado Livre" };
     return dados;
   }
 

@@ -6,7 +6,7 @@ import { calcNota } from "@/lib/nota";
 export const dynamic = "force-dynamic";
 
 // Campos que a análise rápida (coletada pela extensão) pode gravar. Textos feitos por pessoa/IA (persona, fornecedores, subnichos…) são preservados.
-const NUMERICOS = ["titulo", "preco", "anuncios", "vendaDia", "historico", "precos", "top10", "ads", "custoMax", "custoMaxBase", "marketplaces", "riscos", "analiseRapida", "anuncio"];
+const NUMERICOS = ["titulo", "preco", "vendasDiarias", "anuncios", "vendaDia", "historico", "precos", "top10", "ads", "custoMax", "custoMaxBase", "marketplaces", "riscos", "analiseRapida", "anuncio"];
 
 export async function POST(req: Request) {
   const raw = await req.text();

@@ -47,3 +47,14 @@ const rs = C.resumoBusca(b, "x", "MLB2"); assert.equal(rs.posicao, 2); assert.eq
 const rel = C.montar({ titulo: "X", preco: 39.9, vendidosArredondado: 1000, itemId: "MLB2" }, rs, { lista, paginas: 3 }, Date.parse("2026-12-07T02:00:00Z"));
 assert.ok(rel.custoMax > 0 && rel.custoMax < 39.9); assert.ok(rel.veredito.startsWith("Resumo automático")); assert.equal(rel.anuncios, 1223);
 console.log("ok: coleta da extensão");
+
+// vendas por dia
+const agoraT = Date.parse("2026-12-07T02:00:00Z"); // 06/12 22h em Campo Grande
+const datas = ["2026-12-06T21:00:00Z", "2026-12-06T10:00:00Z", "2026-12-05T12:00:00Z", "2026-12-03T02:00:00Z", "2026-11-30T15:00:00Z"]; // 03/12 02h UTC = 02/12 22h local
+const vd = AN.vendasPorDia(datas, 10000, 5000, agoraT, false);
+assert.equal(vd.razao, 2); assert.equal(vd.inicio, "2026-12-01"); assert.equal(vd.contagem["2026-12-06"], 2); assert.equal(vd.contagem["2026-12-02"], 1); assert.equal(vd.contagem["2026-11-30"], undefined);
+const sd = AN.serieDiaria(vd, AN.intervalo("7d", agoraT));
+assert.equal(sd.cobertos, 6); assert.equal(sd.unidades, 8); assert.equal(sd.foraDaCobertura, true);
+assert.equal(AN.serieDiaria(vd, AN.intervalo("hoje", agoraT)).unidades, 4);
+assert.equal(AN.vendasPorDia([], 1, 1), null);
+console.log("ok: vendas por dia");

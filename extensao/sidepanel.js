@@ -151,6 +151,7 @@ ${periodo === "pers" ? `<div class="grid2" style="margin-bottom:8px"><div><label
     if (i) i.onchange = () => { pIni = i.value; desenha(); };
     if (f) f.onchange = () => { pFim = f.value; desenha(); };
     document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { grafico = b.dataset.g; desenha(); }));
+    document.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => { metricaV = b.dataset.mv; desenha(); }));
     ligaSessao();
   }
   const obsTodas = () => (radar && radar.observacoes) || [];
@@ -164,22 +165,53 @@ ${periodo === "pers" ? `<div class="grid2" style="margin-bottom:8px"><div><label
     return t;
   }
 
+  let metricaV = "un";
   function vendasHtml() {
     const p = info.produto, iv = AN.intervalo(periodo, Date.now(), pIni, pFim);
-    const obs = AN.noPeriodo(obsTodas(), iv), est = AN.estimativaVendas(obs);
-    const r = radar && radar.relatorio;
-    let estHtml;
-    if (est && est.unidades != null) {
-      estHtml = `<p><span class="big">~${est.unidades.toLocaleString("pt-BR")}</span> unidades em ${est.dias.toFixed(0)} dia(s) (~${est.porDia.toFixed(1).replace(".", ",")}/dia) ${tag("est")}</p>
-<p class="mut peq">Estimativa, não é a venda informada pelo Mercado Livre. Método: novas avaliações entre ${AN.dataBR(Date.parse(est.de))} e ${AN.dataBR(Date.parse(est.ate))} (${est.novasAvaliacoes}) × proporção vendidos÷avaliações (${est.razao.toFixed(1).replace(".", ",")}). Confiança baixa: "vendidos" é uma faixa arredondada.</p>`;
-    } else estHtml = `<p><b>Vendas diárias não disponíveis para este anúncio</b> ${tag("ind")}</p><p class="mut peq">O Mercado Livre não publica vendas por dia de concorrentes. Para estimar, o Radar precisa de pelo menos duas leituras com 1 dia ou mais de intervalo (envie de novo amanhã ou coloque no monitor diário).</p>`;
+    const r = radar && radar.relatorio, vd = r && r.vendasDiarias;
+    let diaHtml;
+    if (vd) {
+      const sd = AN.serieDiaria(vd, iv), ivA = AN.anterior(iv);
+      const ini = Date.parse(vd.inicio + "T00:00:00-04:00");
+      const sa = ivA && ivA.de >= ini ? AN.serieDiaria(vd, ivA) : null;
+      const preco = (r && r.preco) || p.preco;
+      if (!sd.dias.length) diaHtml = `<p><b>Sem vendas por dia neste período.</b> ${tag("ind")}</p><p class="mut peq">Os dados por dia cobrem de ${AN.dataBR(ini)} até hoje.</p>`;
+      else {
+        const media = sd.unidades / sd.cobertos;
+        const varia = sa && sa.unidades ? (sd.unidades - sa.unidades) / sa.unidades : null;
+        diaHtml = `<div class="row" style="gap:16px"><div><div class="mut peq">Unidades</div><span class="big">~${sd.unidades.toLocaleString("pt-BR")}</span></div><div><div class="mut peq">Média por dia</div><span class="big">~${media.toFixed(1).replace(".", ",")}</span></div><div><div class="mut peq">Faturamento</div><span class="big" style="font-size:17px">~${brl(sd.unidades * preco)}</span></div></div>
+<p class="peq">${tag("est")} ${varia != null ? `Contra o período anterior: <b class="${varia >= 0 ? "down" : "up"}">${varia >= 0 ? "+" : ""}${pct(varia)}</b> (${sa.unidades.toLocaleString("pt-BR")} un.) · ` : "Sem período anterior comparável · "}${varia == null ? "" : varia > 0.1 ? "tendência de alta" : varia < -0.1 ? "tendência de queda" : "estável"}</p>
+<div class="row" role="group" aria-label="Métrica" style="margin:6px 0">${[["un", "Unidades"], ["rs", "Receita"]].map(([k, t]) => `<button class="sec" data-mv="${k}" aria-pressed="${metricaV === k}" style="padding:4px 8px;font-size:12px${metricaV === k ? ";border-color:#1b2a4a" : ""}">${t}</button>`).join("")}</div>
+${barrasDia(sd.dias, preco)}
+<p class="mut peq">Pedidos não são públicos ${tag("ind")} · ${sd.cobertos} dia(s) com dado${sd.foraDaCobertura ? `; antes de ${AN.dataBR(ini)} não há dado por dia (veja vendas por mês abaixo)` : ""}. Faturamento usa o preço de hoje e não é receita confirmada.</p>
+<details class="adv"><summary class="peq">Como foi calculado</summary><p class="peq">${esc(vd.metodo)}</p></details>`;
+      }
+    } else {
+      const obs = AN.noPeriodo(obsTodas(), iv), est = AN.estimativaVendas(obs);
+      diaHtml = est && est.unidades != null ? `<p><span class="big">~${est.unidades.toLocaleString("pt-BR")}</span> unidades em ${est.dias.toFixed(0)} dia(s) ${tag("est")}</p><p class="mut peq">Novas avaliações × proporção vendidos÷avaliações.</p>`
+        : `<p><b>Vendas diárias não disponíveis para este anúncio</b> ${tag("ind")}</p><p class="mut peq">Clique em <b>Analisar no Radar Casas King</b>: a análise completa lê as avaliações por data e monta as vendas por dia dos últimos meses (1 a 3 minutos).</p>`;
+    }
     const h = r && r.historico && Array.isArray(r.historico.meses) ? r.historico : null;
-    return `${produtoTopo()}<div class="card"><h3>Vendas por período</h3>${periodoHtml()}${estHtml}<p class="mut peq">${esc(cobertura(iv, obs))}</p></div>
+    return `${produtoTopo()}${coletaHtml()}<div class="card"><h3>Vendas por período</h3>${periodoHtml()}${diaHtml}</div>
 <div class="card"><h3>Indicadores acumulados</h3><dl class="kv"><dt>Vendidos</dt><dd>${esc(p.vendidos || "não exibido")} ${p.vendidos ? tag("obs", "Acumulado desde a criação; faixa arredondada") : tag("ind")}</dd>
 <dt>Avaliações</dt><dd>${p.avaliacoes != null ? p.avaliacoes.toLocaleString("pt-BR") + " " + tag("obs") : "—"}</dd>
-<dt>Pedidos</dt><dd>não públicos ${tag("ind", "Pedidos só aparecem para a conta do próprio vendedor via API")}</dd>
-<dt>Faturamento</dt><dd>${h && typeof h.faturamento === "number" ? brl(h.faturamento) + " " + tag("est", "Vendas estimadas × preço; não é receita confirmada") : "não disponível " + tag("ind")}</dd></dl></div>
-${h ? `<div class="card"><h3>Vendas por mês (relatório do Radar)</h3>${barrasMes(h.meses)}<p class="mut peq">${tag("est")} ${esc(h.metodo || "Estimativa do relatório do Radar a partir das avaliações por data.")}${h.desde ? " Desde " + esc(h.desde) + "." : ""} Mês marcado com * é parcial.</p></div>` : ""}`;
+<dt>Faturamento total</dt><dd>${h && typeof h.faturamento === "number" ? brl(h.faturamento) + " " + tag("est", "Vendas estimadas × preço; não é receita confirmada") : "não disponível " + tag("ind")}</dd></dl></div>
+${h ? `<div class="card"><h3>Vendas por mês</h3>${barrasMes(h.meses)}<p class="mut peq">${tag("est")} ${esc(h.metodo || "")}${h.desde ? " Desde " + esc(h.desde) + "." : ""} Mês com * é parcial.</p></div>` : ""}`;
+  }
+  function barrasDia(dias, preco) {
+    const n = dias.length, grupo = n <= 35 ? "dia" : n <= 120 ? "semana" : "mes";
+    const gr = [];
+    for (const x of dias) {
+      const k = grupo === "dia" ? x.d : grupo === "mes" ? x.d.slice(0, 7) : (() => { const t = Date.parse(x.d + "T12:00:00Z"); const w = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 864e5); return w.toISOString().slice(0, 10); })();
+      const ult = gr[gr.length - 1];
+      if (ult && ult.k === k) { ult.v += x.v; ult.parcial = ult.parcial || x.parcial; ult.fim = x.d; } else gr.push({ k, v: x.v, parcial: x.parcial, ini: x.d, fim: x.d });
+    }
+    const val = (g) => (metricaV === "rs" ? g.v * preco : g.v);
+    const max = Math.max(...gr.map(val), 1), W = 320, H = 120, bw = W / gr.length;
+    const rot = (g) => (grupo === "dia" ? g.k.slice(8, 10) + "/" + g.k.slice(5, 7) : grupo === "semana" ? "sem. " + g.ini.slice(8, 10) + "/" + g.ini.slice(5, 7) : g.k.slice(5, 7) + "/" + g.k.slice(2, 4));
+    const fmt = (v) => (metricaV === "rs" ? brl(v) : "~" + Math.round(v).toLocaleString("pt-BR") + " un.");
+    const passo = Math.ceil(gr.length / 8);
+    return `<svg viewBox="0 0 ${W} ${H + 18}" width="100%" role="img" aria-label="Vendas estimadas por ${grupo}">${gr.map((g, i) => { const h = (val(g) / max) * H; return `<g><title>${rot(g)}${g.ini !== g.fim ? " a " + g.fim.slice(8, 10) + "/" + g.fim.slice(5, 7) : ""}: ${fmt(val(g))} · ESTIMADO pelas avaliações${g.parcial ? " · parcial" : ""}</title><rect x="${i * bw + 1}" y="${H - h}" width="${Math.max(1, bw - 2)}" height="${Math.max(h, 0.5)}" fill="${g.parcial ? "#9fc7a9" : "#1f6f43"}"/>${i % passo === 0 ? `<text x="${i * bw + bw / 2}" y="${H + 13}" text-anchor="middle">${rot(g).replace("sem. ", "")}</text>` : ""}</g>`; }).join("")}</svg><p class="mut peq">Barras por ${grupo}; passe o mouse para ver o valor. Barra clara = dia de hoje (parcial).</p>`;
   }
   function barrasMes(meses) {
     const ms = meses.filter((m) => typeof m.v === "number"); if (!ms.length) return "";
