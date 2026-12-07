@@ -111,6 +111,74 @@
       fonte: "https://blog.bling.com.br/carrefour-marketplace/", verificado: null, prioridade: 10,
     },
   ];
+  // Marketplaces especializados (taxas não publicadas: entram no cálculo quando você cadastrar a tarifa)
+  [
+    ["madeiramadeira", "MadeiraMadeira", "https://www.madeiramadeira.com.br", "Móveis e casa"],
+    ["leroy", "Leroy Merlin", "https://www.leroymerlin.com.br", "Casa e construção"],
+    ["mobly", "Mobly", "https://www.mobly.com.br", "Móveis e decoração"],
+    ["dafiti", "Dafiti", "https://www.dafiti.com.br", "Moda"],
+    ["netshoes", "Netshoes", "https://www.netshoes.com.br", "Esportes"],
+    ["enjoei", "Enjoei", "https://www.enjoei.com.br", "Usados e moda"],
+    ["olx", "OLX", "https://www.olx.com.br", "Classificados"],
+  ].forEach(([id, nome, site, seg]) => window.MARKETPLACES.push({ id, nome, grupo: nome, site, tipo: seg + " (especializado; entrada a confirmar)", status: "manual", nicho: true,
+    dados: "Preços por leitura manual das páginas.", integracao: "Sem API pública para concorrentes; venda via cadastro de lojista/hubs, quando aceito.", taxa: null,
+    freteNota: "Tarifas não publicadas; cadastre a tarifa para entrar no cálculo.", fonte: site, verificado: null, prioridade: 20 }));
+
+  /* Conexão de cada canal. modo: "oauth" (implementado no Radar), "requisitos" (API oficial existe, exige conta/credenciamento),
+     "sem_api" (sem integração automática). O estado real do Mercado Livre vem do servidor (/api/integracoes). */
+  const SEM_API = { modo: "sem_api", contaVendedor: true,
+    publico: ["Preços e anúncios lidos nas páginas públicas, quando a página permite", "Sem número de vendas de concorrentes"],
+    conectado: ["Não há integração oficial aberta para o Radar"],
+    alternativas: ["Cadastrar a tarifa deste canal (entra no Lucro por marketplace)", "Importar preços por planilha no Scanner de catálogos", "Pedir para eu ler as páginas no navegador e registrar no Radar", "Usar um hub/ERP integrador (Bling, Tiny, Anymarket) quando você vender neste canal"] };
+  window.MP_CONEXAO = {
+    ml_classico: { modo: "oauth", contaVendedor: true, portal: "https://developers.mercadolivre.com.br/devcenter",
+      requisitos: ["Conta de vendedor Mercado Livre (CASASKING, já vinculada ao DevCenter)", "Aplicativo do Radar aprovado pelo ML (pedido enviado 06/12, resposta até ~16/12)", "Redirect do app: https://radar-casas-king.vercel.app/api/ml/callback", "ML_CLIENT_ID e ML_CLIENT_SECRET nas variáveis do Vercel"],
+      permissoes: ["Ler dados da sua conta (perfil, anúncios, vendas e visitas da Casas King)", "Consultar dados públicos do marketplace com token: mais vendidos por categoria, tendências de busca, comissões"],
+      publico: ["Hoje, sem conexão: preços, vendidos em faixa, avaliações e patrocinados lidos no navegador"],
+      conectado: ["Mais vendidos por categoria (top 20) e tendências de busca semanais", "Comissão exata por categoria e tipo de anúncio", "Visitas, vendas e perguntas dos SEUS anúncios", "NÃO traz vendas exatas nem visitas dos concorrentes"],
+      alimenta: ["Radar de Produtos", "Rankings", "Lucro por marketplace (comissão exata)", "Monitor e histórico", "Relatórios"] },
+    shopee: { modo: "requisitos", contaVendedor: true, portal: "https://open.shopee.com",
+      requisitos: ["Loja Shopee com CNPJ ativa", "Cadastro de desenvolvedor na Shopee Open Platform e app aprovado"],
+      publico: ["Preço, \"X vendidos\", nota e estado do vendedor lidos no seu Chrome logado"],
+      conectado: ["Pedidos, produtos e desempenho da SUA loja", "NÃO dá vendas nem dados de concorrentes"],
+      alimenta: ["Lucro por marketplace", "Acompanhamento das suas vendas (quando vender lá)"],
+      alternativas: ["Continuar a leitura das páginas pelo seu Chrome (já funciona)", "Criar a loja Shopee e depois pedir o app na Open Platform"] },
+    amazon: { modo: "requisitos", contaVendedor: true, portal: "https://developer-docs.amazon.com/sp-api",
+      requisitos: ["Conta de vendedor Amazon (plano Profissional, R$ 19/mês após 12 meses grátis)", "Registro como desenvolvedor no Seller Central e autorização do app (SP-API)"],
+      publico: ["Nada: as páginas da Amazon bloqueiam leitura automática"],
+      conectado: ["Preços das ofertas (inclusive concorrentes) e Oferta em Destaque de qualquer ASIN pela API de preços", "Catálogo, tarifas estimadas e dados da SUA conta", "NÃO traz número de vendas dos concorrentes"],
+      alimenta: ["Comparador de preços", "Lucro por marketplace (tarifas estimadas)", "Histórico de preços"],
+      alternativas: ["Abrir a conta de vendedor quando decidir vender na Amazon", "Cadastrar preços manualmente enquanto isso"] },
+    magalu: { modo: "requisitos", contaVendedor: true, portal: "https://developers.magalu.com",
+      requisitos: ["Conta de lojista no Magalu Marketplace", "Credenciamento de aplicativo no portal de desenvolvedores do Magalu"],
+      publico: ["Preços e vendedores lidos no navegador (o Magalu não mostra vendas)"],
+      conectado: ["Pedidos, produtos e preços da SUA loja", "NÃO traz dados de concorrentes"],
+      alimenta: ["Lucro por marketplace", "Acompanhamento das suas vendas"],
+      alternativas: ["Continuar a leitura de preços no navegador", "Campanha de 9,9% de comissão para novos sellers ao entrar"] },
+    tiktok: { modo: "requisitos", contaVendedor: true, portal: "https://partner.tiktokshop.com",
+      requisitos: ["Conta de vendedor TikTok Shop com CNPJ", "Cadastro no TikTok Shop Partner Center e app autorizado"],
+      publico: ["Nenhum dado de vendas público; visualização de vídeo não é venda"],
+      conectado: ["Pedidos, produtos e desempenho da SUA loja", "NÃO traz vendas de concorrentes (só ferramentas pagas como Kalodata e FastMoss estimam)"],
+      alimenta: ["Lucro por marketplace", "Acompanhamento das suas vendas"],
+      alternativas: ["Assinar Kalodata ou FastMoss (pago) para produtos em alta", "Registrar manualmente produtos vistos no TikTok"] },
+    aliexpress: { modo: "requisitos", contaVendedor: false, portal: "https://openservice.aliexpress.com",
+      requisitos: ["Cadastro no AliExpress Open Platform (programa de afiliados) e chave de app"],
+      publico: ["Preços e lotes lidos nas páginas"],
+      conectado: ["Busca de produtos e preços pela API de afiliados (referência de custo de compra)", "Preço internacional não é custo final no Brasil (frete, impostos, prazo)"],
+      alimenta: ["Scanner de catálogos (custo de referência)", "Comparador de preços"],
+      alternativas: ["Pesquisar manualmente e registrar o custo de referência"] },
+  };
+  window.MP_CONEXAO.ml_premium = window.MP_CONEXAO.ml_classico;
+  window.MARKETPLACES.forEach((m) => { if (!window.MP_CONEXAO[m.id]) window.MP_CONEXAO[m.id] = SEM_API; });
+  window.MP_ESTADOS = {
+    conectado: { t: "Conectado", botao: "Gerenciar conexão", cor: "c" },
+    nao_conectado: { t: "Não conectado", botao: "Conectar marketplace", cor: "n" },
+    parcial: { t: "Conexão parcial", botao: "Completar conexão", cor: "e" },
+    aguardando: { t: "Aguardando autorização", botao: "Verificar autorização", cor: "e" },
+    erro: { t: "Erro de conexão", botao: "Reconectar", cor: "b" },
+    requisitos: { t: "Integração disponível mediante requisitos", botao: "Ver requisitos", cor: "n" },
+    sem_api: { t: "Sem integração automática disponível", botao: "Ver opções de integração", cor: "n" },
+  };
   window.MP_STATUS = {
     integrado: { t: "Integrado", d: "Conexão disponível e testada." },
     parcial: { t: "Parcialmente integrado", d: "Só parte dos dados está disponível." },

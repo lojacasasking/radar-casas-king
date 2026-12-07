@@ -61,3 +61,34 @@ export async function getML(path: string, token: string) {
   if (!r.ok) throw new Error(`ML ${path}: ${r.status}`);
   return r.json();
 }
+
+export type StatusML = { estado: "conectado" | "nao_conectado" | "aguardando" | "erro"; detalhe: string; ultimaSync?: string | null; conta?: string | null };
+
+// Estado real da conexão com o Mercado Livre: só "conectado" depois de uma chamada autenticada bem-sucedida.
+export async function statusML(testar: boolean): Promise<StatusML> {
+  const { data } = await db().from("config").select("valor").eq("chave", "ml_status").maybeSingle();
+  const ant = (data?.valor as { quando?: string; conta?: string } | null) ?? null;
+  if (!process.env.ML_CLIENT_ID || !process.env.ML_CLIENT_SECRET) {
+    return { estado: "aguardando", detalhe: "O aplicativo do Radar no Mercado Livre ainda não foi aprovado/criado (pedido enviado em 06/12; resposta até ~16/12).", ultimaSync: ant?.quando ?? null };
+  }
+  const tok = await lerToken();
+  if (!tok) return { estado: "nao_conectado", detalhe: "Aplicativo configurado, falta autorizar a sua conta.", ultimaSync: ant?.quando ?? null };
+  if (!testar) return { estado: "conectado", detalhe: "Conexão registrada (não testada agora).", ultimaSync: ant?.quando ?? null, conta: ant?.conta ?? null };
+  try {
+    const t = await tokenML();
+    const me = await getML("/users/me", t!);
+    const st = { quando: new Date().toISOString(), conta: String(me.nickname || me.id), ok: true };
+    await db().from("config").upsert({ chave: "ml_status", valor: st });
+    return { estado: "conectado", detalhe: "Conexão testada agora com sucesso.", ultimaSync: st.quando, conta: st.conta };
+  } catch (e) {
+    await db().from("config").upsert({ chave: "ml_status", valor: { ...(ant || {}), ok: false, erro: (e as Error).message, testadoEm: new Date().toISOString() } });
+    return { estado: "erro", detalhe: "O Mercado Livre recusou o acesso (autorização expirada ou revogada). Reconecte.", ultimaSync: ant?.quando ?? null, conta: ant?.conta ?? null };
+  }
+}
+
+// Revoga só a credencial; relatórios, monitor e histórico continuam no banco.
+export async function revogarML() {
+  await db().from("config").delete().eq("chave", "ml_token");
+  const { data } = await db().from("config").select("valor").eq("chave", "ml_status").maybeSingle();
+  await db().from("config").upsert({ chave: "ml_status", valor: { ...((data?.valor as object) || {}), ok: false, revogadoEm: new Date().toISOString() } });
+}

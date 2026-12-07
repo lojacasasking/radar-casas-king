@@ -79,6 +79,16 @@ details.sec>summary{cursor:pointer;padding:14px 16px;font-weight:700;font-size:1
 details.sec>summary::after{content:"+";color:var(--gold);font-size:22px;line-height:1}details.sec[open]>summary::after{content:"–"}
 details.sec>div{padding:0 16px 16px}
 .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap;font-weight:600}.tag.c{color:var(--ok)}.tag.e{color:var(--est)}.tag.n{color:var(--mut)}
+.tag.b{color:var(--bad)}
+.ci-card{display:flex;flex-direction:column;gap:8px;text-align:left;font:inherit;font-weight:400;color:var(--ink);background:var(--panel);border:1px solid var(--line);cursor:pointer;min-height:0}
+.ci-card:hover,.ci-card:focus-visible{border-color:var(--gold);box-shadow:0 0 0 2px rgba(201,162,39,.35)}
+.ci-top{display:flex;gap:10px;align-items:center}.ci-top>span:last-child{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.ci-logo{flex:none;width:42px;height:42px;border-radius:10px;background:var(--navy);color:var(--gold);display:grid;place-items:center;font-weight:800;font-size:15px}
+.ci-nome{font-size:16px}.ci-l{font-size:14px}.ci-btn{margin-top:auto;font-weight:700;color:var(--navy)}
+.ci-dlg{max-width:620px;width:calc(100% - 24px);border:1px solid var(--line);border-radius:14px;padding:20px;color:var(--ink);background:var(--panel)}
+.ci-dlg::backdrop{background:rgba(20,27,45,.45)}.ci-dlg h4{margin:14px 0 4px}.ci-dlg ul{margin:0;padding-left:20px}.ci-dlg li{margin:2px 0}
+.ci-aviso{margin-bottom:10px;border-left:6px solid currentColor}.ci-aviso.c{color:var(--ok)}.ci-aviso.e{color:var(--est)}.ci-aviso.b{color:var(--bad)}
+a.btn{display:inline-flex;align-items:center;font:600 15px Archivo,sans-serif;padding:10px 16px;min-height:42px;border-radius:10px;background:var(--gold);color:#141b2d;text-decoration:none}a.btn.sec{background:var(--panel);border:1px solid var(--line);color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12px;color:var(--mut);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
 .scroll{overflow-x:auto}ul.l{margin:6px 0;padding-left:18px}
 .chart svg{width:100%;height:auto;display:block}.chart text{fill:var(--mut);font:12px Archivo,sans-serif}.chart .v{fill:var(--ink);font-weight:600}.chart rect.b{fill:var(--gold)}.chart rect.p{fill:var(--gold);opacity:.45}.chart line{stroke:var(--line)}
@@ -93,12 +103,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <div class="app"><aside id="side" aria-label="Menu">
 <div class="brand"><div class="logo">CK</div><b>Radar Casas King</b></div>
 <details open><summary>Painel principal</summary><a href="#ranking">Produtos analisados</a></details>
-<details open><summary>Inteligência multimarketplace</summary><a href="#lucro">Lucro por marketplace e onde vender</a><a href="#marketplaces">Marketplaces e integrações</a></details>
+<details open><summary>Inteligência multimarketplace</summary><a href="#lucro">Lucro por marketplace e onde vender</a></details>
 <details open><summary>Radar de produtos</summary><a href="#monitor">Monitor diário</a></details>
 <details open><summary>Decisão de compra</summary><a href="#funil">Funil de decisão</a></details>
 <details open><summary>Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
 <details open><summary>Finanças</summary><a href="#calc">Calculadora rápida (ML)</a></details>
-<details open><summary>Sistema</summary><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
+<details open><summary>Sistema</summary><a href="#marketplaces">Integrações › Marketplaces</a><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
 </aside><div>
 <div class="topbar"><button class="sec menu" id="btnMenu" aria-label="Abrir menu">☰ Menu</button><b id="titulo">Produtos analisados</b>
 <div class="modo" role="group" aria-label="Modo de exibição"><button id="mSimples" aria-pressed="true">Simples</button><button id="mAvancado" aria-pressed="false">Avançado</button></div></div>
@@ -206,7 +216,7 @@ const faixa=(n,cf)=>cf!=null&&cf<60?{c:'fp',t:'preliminar',col:'var(--mut)'}:n>=
 Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag,dados:()=>({reports,mon})});
 
 /* ---------- navegação ---------- */
-const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Marketplaces e integrações',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
+const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
 function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);scrollTo(0,0)}
 $('#btnMenu').onclick=()=>document.body.classList.toggle('menu-aberto');
 function setModo(av){document.body.classList.toggle('avancado',av);$('#mSimples').setAttribute('aria-pressed',!av);$('#mAvancado').setAttribute('aria-pressed',av);localStorage.setItem('radarModo',av?'a':'s')}

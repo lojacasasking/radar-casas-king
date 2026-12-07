@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 export const dynamic = "force-dynamic";
 
 // Estado do usuário guardado na tabela config (sem migração): decisões de compra e catálogos de fornecedores.
-const CHAVES = new Set(["decisoes", "catalogos"]);
+const CHAVES = new Set(["decisoes", "catalogos", "marketplaces_extra"]);
 
 export async function GET(req: Request) {
   const chave = new URL(req.url).searchParams.get("chave") || "";

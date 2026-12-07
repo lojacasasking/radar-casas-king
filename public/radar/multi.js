@@ -111,7 +111,7 @@
   function desenhaLucro() {
     const ent = entradas(), cen = estado.cen;
     $("#lpCenDesc").textContent = `Cenário ${CEN[cen].nome.toLowerCase()}: ${CEN[cen].desc}.`;
-    const linhas = window.MARKETPLACES.map((mp) => ({ mp, r: calcula(mp, ent, cen) }));
+    const linhas = window.MARKETPLACES.filter((mp) => !(mp.nicho && !mp.taxa)).map((mp) => ({ mp, r: calcula(mp, ent, cen) }));
     const ok = linhas.filter((l) => l.r).sort((a, b) => b.r.margem - a.r.margem);
     const sem = linhas.filter((l) => !l.r);
     const tab = $("#lpTab");
@@ -153,25 +153,189 @@ ${ruins.length ? `<p style="margin:6px 0 0"><b>Menos adequados agora (prejuízo)
     }<p class="mut" style="margin:10px 0 0">A recomendação prefere canais onde o Radar mede demanda (Mercado Livre e Shopee). Canais sem preço lido usam o preço informado acima; ajuste em Avançado > editar.</p></div>`;
   }
 
-  /* ---------------- marketplaces e integrações ---------------- */
-  function renderMarketplaces() {
-    const el = $("#vMarketplaces");
-    if (el.dataset.ok) return;
-    el.dataset.ok = 1;
+  /* ---------------- Central de integrações: marketplaces ---------------- */
+  // Marketplaces e tarifas cadastrados pelo usuário (servidor: config "marketplaces_extra" = {lista:[...]})
+  let extras = [], extrasCarregados = null;
+  function taxaFixa(pctV, fixaV, obs) { return () => ({ pct: pctV, fixa: fixaV, nota: obs || "tarifa cadastrada por você" }); }
+  function aplicaExtras() {
     const mps = window.MARKETPLACES;
-    const cont = {};
-    mps.forEach((m) => (cont[m.status] = (cont[m.status] || 0) + 1));
-    el.innerHTML = `<h2>Marketplaces e integrações</h2>
-<p class="mut">O que o Radar consegue ler em cada canal, por qual caminho e com que limite. Nenhum canal aparece como integrado sem conexão testada.</p>
-<div class="legend">${Object.entries(window.MP_STATUS).map(([k, s]) => `<span class="chip" title="${esc(s.d)}">${esc(s.t)}: <b>${cont[k] || 0}</b></span>`).join("")}</div>
-<div class="grid">${mps.map((m) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h3>${esc(m.nome)}</h3>${stTag(m.status)}</div>
-<p class="mut" style="margin:4px 0 8px">${esc(m.tipo)}</p>
-<p style="margin:0 0 6px;font-size:14px"><b>Dados:</b> ${esc(m.dados)}</p>
-<p style="margin:0 0 6px;font-size:14px"><b>Integração:</b> ${esc(m.integracao)}</p>
-<p style="margin:0;font-size:14px"><b>Taxa de referência:</b> ${m.taxa ? esc(m.taxa(39.9, "b").nota || "") + ` (ex.: produto de R$ 39,90 paga ${String(m.taxa(39.9, "b").pct).replace(".", ",")}% + ${brl(m.taxa(39.9, "b").fixa)})` : "não publicada"}</p>
-<p class="mut adv" style="margin:8px 0 0">Fonte: <a href="${esc(m.fonte)}" target="_blank" rel="noopener">${esc(new URL(m.fonte).hostname)}</a>${m.verificado ? ` · verificado em ${m.verificado.split("-").reverse().join("/")}` : ""}</p></div>`).join("")}</div>
-<p class="mut" style="margin-top:14px">Marketplaces de nicho (Netshoes, Dafiti, MadeiraMadeira, Mobly, Leroy Merlin, OLX, Enjoei) entram aqui quando um produto da Casas King se encaixar na categoria deles.</p>`;
+    for (let i = mps.length - 1; i >= 0; i--) if (mps[i].extra_usuario) mps.splice(i, 1);
+    for (const x of extras) {
+      const ex = mps.find((m) => m.id === x.id);
+      const taxa = x.pct != null ? taxaFixa(x.pct, x.fixa || 0, x.obs) : null;
+      if (ex) { if (taxa) { ex.taxa = taxa; ex.tarifaUsuario = x; } continue; }
+      mps.push({ id: x.id, nome: x.nome, grupo: x.nome, site: x.site || "", tipo: "Cadastrado por você", status: "manual", nicho: true, extra_usuario: true,
+        dados: "Preços registrados por você.", integracao: "Sem integração automática.", taxa, tarifaUsuario: x, freteNota: "Frete não cadastrado; informe na tabela de lucro.",
+        fonte: x.site || "", verificado: x.quando || null, prioridade: 30 });
+      if (!window.MP_CONEXAO[x.id]) window.MP_CONEXAO[x.id] = window.MP_CONEXAO.olx;
+    }
   }
+  function carregaExtras() {
+    if (!extrasCarregados) extrasCarregados = fetch("/api/estado?chave=marketplaces_extra").then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+      .then((j) => { extras = Array.isArray(j.lista) ? j.lista : []; aplicaExtras(); });
+    return extrasCarregados;
+  }
+  async function salvaExtras() {
+    const r = await fetch("/api/estado", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chave: "marketplaces_extra", valor: { lista: extras } }) });
+    if (!r.ok) throw new Error("não salvou (" + r.status + ")");
+    aplicaExtras();
+  }
+
+  // estado real do ML vem do servidor; os demais vêm do cadastro (nunca "conectado" sem teste)
+  let ml = null, mlErro = "";
+  async function statusML(testar) {
+    try {
+      const r = await fetch("/api/integracoes" + (testar ? "?testar=1" : ""), { cache: "no-store" });
+      if (!r.ok) throw new Error("servidor respondeu " + r.status);
+      ml = (await r.json()).ml; mlErro = "";
+    } catch (e) { ml = { estado: "erro", detalhe: "Não consegui consultar o servidor do Radar: " + e.message }; mlErro = e.message; }
+  }
+  function cartoes() {
+    const vistos = new Set(), out = [];
+    for (const m of window.MARKETPLACES) {
+      if (vistos.has(m.grupo)) continue; vistos.add(m.grupo);
+      const cx = window.MP_CONEXAO[m.id] || {};
+      let estado = cx.modo === "oauth" ? (ml ? ml.estado : "aguardando") : cx.modo === "requisitos" ? "requisitos" : "sem_api";
+      out.push({ m, cx, estado, nome: m.grupo === "Mercado Livre" ? "Mercado Livre" : m.nome });
+    }
+    return out;
+  }
+  const FILTROS = [
+    ["todos", "Todos", () => true],
+    ["conectados", "Conectados", (c) => c.estado === "conectado"],
+    ["nao", "Não conectados", (c) => ["nao_conectado", "aguardando", "requisitos"].includes(c.estado)],
+    ["parcial", "Conexões parciais", (c) => c.estado === "parcial"],
+    ["erro", "Com problemas", (c) => c.estado === "erro"],
+    ["sem_api", "Sem API disponível", (c) => c.estado === "sem_api"],
+  ];
+  let filtro = "todos";
+  const sigla = (nome) => nome.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
+  const dataBR = (iso) => { if (!iso) return null; const d = new Date(iso); return isNaN(d) ? null : d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Campo_Grande" }); };
+  const MSG_ML = {
+    conectado: ["c", "Mercado Livre conectado e testado."],
+    negado: ["b", "A autorização foi recusada na tela do Mercado Livre. Nada foi conectado."],
+    estado_invalido: ["b", "A volta do Mercado Livre não bateu com o pedido de conexão (segurança). Tente conectar de novo."],
+    erro: ["b", "O Mercado Livre respondeu, mas o teste da conexão falhou. Tente reconectar."],
+    sem_app: ["e", "O aplicativo do Radar no Mercado Livre ainda não foi criado (aguardando aprovação do ML). A conexão fica disponível depois disso."],
+  };
+
+  async function renderCentral() {
+    const el = $("#vMarketplaces");
+    if (!el.dataset.ok) {
+      el.dataset.ok = 1;
+      el.innerHTML = `<h2>Central de integrações · Marketplaces</h2>
+<p class="mut">Cada marketplace com o estado real da conexão. Clique em um cartão para ver o que ele libera, o que precisa e como conectar. Nenhum canal aparece como conectado sem teste.</p>
+<div id="ciMsg"></div><div class="toolbar" id="ciFiltros" role="group" aria-label="Filtrar marketplaces"></div>
+<div class="grid" id="ciGrid"><p class="mut">Consultando conexões…</p></div>
+<div class="toolbar" style="margin-top:14px"><button class="sec" id="ciNovo">Adicionar marketplace ou cadastrar tarifa</button></div>
+<dialog id="ciDlg" class="ci-dlg"><div id="ciDlgCorpo"></div></dialog>`;
+      $("#ciNovo").onclick = () => abreCadastro();
+      const q = new URLSearchParams(location.search).get("ml");
+      if (q && MSG_ML[q]) {
+        $("#ciMsg").innerHTML = `<div class="card ci-aviso ${MSG_ML[q][0]}" role="status">${esc(MSG_ML[q][1])}</div>`;
+        history.replaceState(null, "", location.pathname + location.hash);
+      }
+    }
+    await Promise.all([carregaExtras(), statusML(false)]);
+    desenhaCentral();
+  }
+  function desenhaCentral() {
+    const cs = cartoes();
+    $("#ciFiltros").innerHTML = FILTROS.map(([k, t, f]) => `<button class="${filtro === k ? "" : "sec"}" data-f="${k}" aria-pressed="${filtro === k}">${t} (${cs.filter(f).length})</button>`).join("");
+    $("#ciFiltros").querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { filtro = b.dataset.f; desenhaCentral(); }));
+    const f = FILTROS.find((x) => x[0] === filtro)[2];
+    const lista = cs.filter(f);
+    $("#ciGrid").innerHTML = lista.length ? lista.map((c) => {
+      const E = window.MP_ESTADOS[c.estado];
+      const dado = c.estado === "conectado" ? (c.cx.conectado || [])[0] : (c.cx.publico || [])[0];
+      const sync = c.cx.modo === "oauth" ? dataBR(ml && ml.ultimaSync) || "nunca" : "sem conexão automática";
+      return `<button class="card ci-card" data-mp="${esc(c.m.id)}" aria-label="${esc(c.nome)}: ${esc(E.t)}">
+<span class="ci-top"><span class="ci-logo" aria-hidden="true">${esc(sigla(c.nome))}</span><span><b class="ci-nome">${esc(c.nome)}</b><span class="tag ${E.cor}" style="margin-left:0">${esc(E.t)}</span></span></span>
+<span class="ci-l"><b>Dados:</b> ${esc(dado || "—")}</span>
+<span class="ci-l mut">Última sincronização: ${esc(sync)}${c.m.tarifaUsuario ? " · tarifa cadastrada" : ""}</span>
+<span class="ci-btn">${esc(E.botao)} ›</span></button>`;
+    }).join("") : `<p class="mut">Nenhum marketplace neste filtro.</p>`;
+    $("#ciGrid").querySelectorAll("[data-mp]").forEach((b) => (b.onclick = () => abreDetalhe(b.dataset.mp)));
+  }
+  const lst = (t, a) => (a && a.length ? `<h4>${t}</h4><ul>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+  function abreDetalhe(id) {
+    const c = cartoes().find((x) => x.m.id === id); if (!c) return;
+    const E = window.MP_ESTADOS[c.estado], cx = c.cx, oauth = cx.modo === "oauth";
+    let acoes = "", situacao = "";
+    if (oauth) {
+      situacao = `<p><b>Situação:</b> ${esc(ml ? ml.detalhe : "verificando")}${ml && ml.conta ? ` · conta ${esc(ml.conta)}` : ""}</p><p class="mut">Última sincronização: ${esc(dataBR(ml && ml.ultimaSync) || "nunca")}</p>`;
+      if (c.estado === "conectado") acoes = `<button id="ciTestar">Testar conexão</button><button class="sec" id="ciRevogar">Desconectar</button>`;
+      else if (c.estado === "aguardando") acoes = `<button id="ciTestar">Verificar autorização</button>`;
+      else acoes = `<a class="btn" href="/api/ml/conectar">${c.estado === "erro" ? "Reconectar" : "Conectar com o Mercado Livre"}</a><button class="sec" id="ciTestar">Testar conexão</button>`;
+    } else {
+      situacao = `<p><b>Situação:</b> ${esc(E.t)}. ${cx.modo === "requisitos" ? "A API oficial existe, mas exige os requisitos abaixo; o Radar ainda não tem acesso." : "Este canal não oferece integração automática aberta para o Radar."}</p>`;
+      if (cx.portal) acoes += `<a class="btn sec" href="${esc(cx.portal)}" target="_blank" rel="noopener">Abrir portal oficial</a>`;
+      if (!c.m.taxa || c.m.tarifaUsuario) acoes += `<button class="sec" id="ciTarifa">${c.m.tarifaUsuario ? "Editar tarifa" : "Cadastrar tarifa"}</button>`;
+      if (c.m.extra_usuario) acoes += `<button class="sec" id="ciRemover">Remover da lista</button>`;
+    }
+    $("#ciDlgCorpo").innerHTML = `<div class="ci-top"><span class="ci-logo" aria-hidden="true">${esc(sigla(c.nome))}</span><div><h3 style="margin:0">${esc(c.nome)}</h3><span class="tag ${E.cor}" style="margin-left:0">${esc(E.t)}</span></div></div>
+${situacao}
+<p><b>Precisa de conta de vendedor?</b> ${cx.contaVendedor ? "Sim" : "Não"}. ${cx.contaVendedor ? "A conexão de vendedor libera dados da SUA loja, não dados privados dos concorrentes." : ""}</p>
+${lst("Sem conexão, o Radar já consegue", cx.publico)}${lst("Com a conexão", cx.conectado)}${lst("Requisitos", cx.requisitos)}${lst("Permissões pedidas", cx.permissoes)}${lst("Alimenta no Radar", cx.alimenta)}${lst("Alternativas permitidas", cx.alternativas)}
+${c.m.tarifaUsuario ? `<p><b>Tarifa cadastrada:</b> ${String(c.m.tarifaUsuario.pct).replace(".", ",")}% + ${brl(c.m.tarifaUsuario.fixa || 0)} por venda${c.m.tarifaUsuario.obs ? ` (${esc(c.m.tarifaUsuario.obs)})` : ""}</p>` : ""}
+${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página oficial do ML. O Radar recebe uma chave de acesso que fica guardada no servidor, nunca no navegador. Desconectar apaga essa chave e mantém todo o histórico já coletado.</p>` : ""}
+<p id="ciRes" role="status" class="mut"></p>
+<div class="toolbar">${acoes}<button class="sec" id="ciFechar">Fechar</button></div>`;
+    const dlg = $("#ciDlg");
+    $("#ciFechar").onclick = () => dlg.close();
+    const res = $("#ciRes");
+    const t = $("#ciTestar");
+    if (t) t.onclick = async () => { t.disabled = true; res.textContent = "Testando com o Mercado Livre…"; await statusML(true); desenhaCentral(); abreDetalhe(id); $("#ciRes").textContent = ml.estado === "conectado" ? "Conexão testada agora: funcionando." : "Resultado: " + ml.detalhe; };
+    const rv = $("#ciRevogar");
+    if (rv) rv.onclick = async () => {
+      if (rv.dataset.conf !== "1") { rv.dataset.conf = "1"; rv.textContent = "Confirmar desconexão"; res.textContent = "O histórico coletado continua salvo. Clique de novo para confirmar."; return; }
+      rv.disabled = true;
+      const r = await fetch("/api/ml/revogar", { method: "POST" }).catch(() => null);
+      await statusML(false); desenhaCentral(); abreDetalhe(id);
+      $("#ciRes").textContent = r && r.ok ? "Desconectado. O histórico foi mantido." : "Não consegui desconectar agora. Tente de novo.";
+    };
+    const tf = $("#ciTarifa"); if (tf) tf.onclick = () => abreCadastro(c.m);
+    const rm = $("#ciRemover");
+    if (rm) rm.onclick = async () => {
+      if (rm.dataset.conf !== "1") { rm.dataset.conf = "1"; rm.textContent = "Confirmar remoção"; return; }
+      extras = extras.filter((x) => x.id !== c.m.id);
+      try { await salvaExtras(); dlg.close(); desenhaCentral(); } catch (e) { res.textContent = "Erro: " + e.message; }
+    };
+    if (!dlg.open) dlg.showModal();
+    const h = $("#ciDlgCorpo h3"); h.tabIndex = -1; h.focus(); dlg.scrollTop = 0;
+  }
+  function abreCadastro(m) {
+    const x = (m && m.tarifaUsuario) || {};
+    $("#ciDlgCorpo").innerHTML = `<h3 style="margin-top:0">${m ? "Tarifa de " + esc(m.grupo) : "Adicionar marketplace"}</h3>
+<p class="mut">Use a tarifa publicada pelo marketplace ou a do seu contrato. Ela entra no Lucro por marketplace e fica marcada como "cadastrada por você".</p>
+<div class="calc">${m ? "" : `<div><label for="ciNome">Nome do marketplace</label><input id="ciNome" maxlength="60"></div><div><label for="ciSite">Site (opcional)</label><input id="ciSite" type="url" placeholder="https://"></div>`}
+<div><label for="ciPct">Comissão (%)</label><input id="ciPct" type="number" min="0" max="60" step="0.1" value="${x.pct ?? ""}"></div>
+<div><label for="ciFixa">Taxa fixa por venda (R$)</label><input id="ciFixa" type="number" min="0" step="0.01" value="${x.fixa ?? ""}"></div>
+<div style="grid-column:1/-1"><label for="ciObs">De onde veio a tarifa</label><input id="ciObs" maxlength="140" value="${esc(x.obs || "")}" placeholder="ex.: tabela do contrato, página de ajuda do canal"></div></div>
+<p id="ciRes" role="status" class="mut"></p><div class="toolbar"><button id="ciSalvar">Salvar</button><button class="sec" id="ciFechar">Cancelar</button></div>`;
+    const dlg = $("#ciDlg");
+    $("#ciFechar").onclick = () => dlg.close();
+    $("#ciSalvar").onclick = async () => {
+      const num = (s) => { const v = parseFloat(String($(s).value).replace(",", ".")); return isNaN(v) ? null : v; };
+      const pctV = num("#ciPct"), fixaV = num("#ciFixa") || 0, res = $("#ciRes");
+      let id = m && m.id, nome = m && m.grupo, site = m && m.site;
+      if (!m) {
+        nome = $("#ciNome").value.trim(); site = $("#ciSite").value.trim();
+        if (!nome) { res.textContent = "Informe o nome."; return; }
+        if (site && !/^https:\/\//i.test(site)) { res.textContent = "O site precisa começar com https://"; return; }
+        id = "u_" + nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30);
+        if (window.MARKETPLACES.some((k) => k.id === id || k.grupo.toLowerCase() === nome.toLowerCase())) { res.textContent = "Esse marketplace já está na lista; abra o cartão dele para cadastrar a tarifa."; return; }
+      }
+      if (pctV == null && m) { res.textContent = "Informe a comissão."; return; }
+      if (pctV != null && (pctV < 0 || pctV > 60)) { res.textContent = "Comissão entre 0 e 60%."; return; }
+      const reg = { id, nome, site, pct: pctV, fixa: fixaV, obs: $("#ciObs").value.trim(), quando: new Date().toISOString().slice(0, 10) };
+      extras = extras.filter((k) => k.id !== id).concat(reg);
+      try { await salvaExtras(); res.textContent = "Salvo."; dlg.close(); desenhaCentral(); } catch (e) { res.textContent = "Erro: " + e.message; }
+    };
+    if (!dlg.open) dlg.showModal();
+    const h = $("#ciDlgCorpo h3"); h.tabIndex = -1; h.focus(); dlg.scrollTop = 0;
+  }
+  carregaExtras();
 
   /* ---------------- pesos da nota ---------------- */
   function renderConfig() {
@@ -217,9 +381,9 @@ ${ruins.length ? `<p style="margin:6px 0 0"><b>Menos adequados agora (prejuízo)
 
   /* ---------------- roteiro ---------------- */
   const ROT = [
-    ["Pronto", "Produtos analisados com nota, confiança e ficha; funil de decisão com histórico; monitor diário de 400 produtos; pedido de análise por link; lucro por marketplace com 3 cenários e onde vender; marketplaces e integrações; scanner de catálogos (Excel e CSV); exportar para Excel; pesos da nota; glossário."],
+    ["Pronto", "Produtos analisados com nota, confiança e ficha; funil de decisão com histórico; monitor diário de 400 produtos; pedido de análise por link; lucro por marketplace com 3 cenários e onde vender; Central de integrações (18 marketplaces, estado real, cadastro de tarifas); scanner de catálogos (Excel e CSV); exportar para Excel; pesos da nota; glossário."],
     ["Próximo", "Scanner lendo PDF e foto de tabela; ficha com preço lido em cada canal e origem de cada dado; comparar produtos lado a lado."],
-    ["Depois da API do ML (~16/12)", "Tendências de busca, comissão exata por categoria, visitas; coleta automática no servidor."],
+    ["Depois da API do ML (~16/12)", "Botão Conectar do Mercado Livre liberado; Tendências de busca, comissão exata por categoria, visitas; coleta automática no servidor."],
     ["Em seguida", "Histórico de preços e alertas; pesquisa multicanal com correspondência de produtos (EAN, marca, modelo); fornecedores de MS; Assistente Radar."],
     ["Execução", "Compra-teste, kits, frete, calculadora de marketing, ponto de equilíbrio, primeiras vendas."],
   ];
@@ -230,8 +394,8 @@ ${ruins.length ? `<p style="margin:6px 0 0"><b>Menos adequados agora (prejuízo)
 
   window.RadarMulti = {
     render(v, reports) {
-      if (v === "lucro") renderLucro(reports || []);
-      else if (v === "marketplaces") renderMarketplaces();
+      if (v === "lucro") carregaExtras().then(() => renderLucro(reports || []));
+      else if (v === "marketplaces") renderCentral();
       else if (v === "config") renderConfig();
       else if (v === "glossario") renderGlossario();
       else if (v === "roteiro") renderRoteiro();
