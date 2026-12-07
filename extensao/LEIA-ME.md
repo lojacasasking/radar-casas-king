@@ -1,6 +1,6 @@
 # RADAR CASAS KING — Analisador de Marketplaces (extensão do Chrome)
 
-Versão 0.1.0 — Etapa 1: Mercado Livre.
+Versão 0.2.0 — Mercado Livre, com análise completa em 1 a 3 minutos.
 
 ## Instalar (5 passos)
 1. Baixe o arquivo `radar-casas-king-extensao.zip` e descompacte (botão direito > Extrair tudo). Vai aparecer a pasta `radar-casas-king-extensao`.
@@ -15,10 +15,11 @@ Não apague nem mova a pasta depois de instalar: o Chrome usa ela.
 1. Clique no ícone RK > **Entrar no Radar** e entre com a senha do site (só na página do Radar; a extensão nunca pede senha).
 2. Abra um anúncio do Mercado Livre. Aparece no canto inferior direito o botão **Analisar no Radar | Enviar | RK**.
    - **Analisar no Radar**: abre o painel lateral com Resumo, Vendas, Preços, Lucro e Ações.
-   - **Enviar**: manda o anúncio ao Radar com um clique. Se já houver análise, ela é reaproveitada; se já estiver na fila, não duplica.
+   - **Enviar**: manda o anúncio ao Radar e faz a análise completa na hora (anúncio, concorrentes da busca, patrocinados, histórico de vendas pelas avaliações, preço que mais vende, quanto pagar ao fornecedor, nota). Leva de 1 a 3 minutos; o andamento aparece na página, no painel e no site. Análise com menos de 24 h é reaproveitada.
    - **RK**: recolhe o botão.
 3. Botão direito em qualquer link de anúncio do ML > **Analisar com RADAR CASAS KING**.
-4. Numa busca do ML, abra o painel e clique em **Analisar resultados visíveis**; marque até 10 e envie.
+4. Links colados no site do Radar também são analisados pela extensão em 1 a 3 minutos, enquanto o Chrome estiver aberto (dá para desligar em Configurações, no ícone RK).
+5. Numa busca do ML, abra o painel e clique em **Analisar resultados visíveis**; marque até 10 e envie.
 
 ## Atualizar
 Substitua a pasta pelos arquivos novos e clique no ícone de recarregar da extensão em `chrome://extensions`. Depois recarregue as abas do Mercado Livre.
@@ -26,8 +27,9 @@ Substitua a pasta pelos arquivos novos e clique no ícone de recarregar da exten
 ## Permissões (e por quê)
 - `sidePanel`: mostrar o painel lateral.
 - `contextMenus`: opção "Analisar com RADAR CASAS KING" no botão direito.
+- `alarms`: olhar a fila do site a cada minuto (só quando o Chrome está aberto).
 - `storage`: lembrar modo simples/avançado, histórico recente e o que cada aba está mostrando.
-- Acesso a `*.mercadolivre.com.br`: ler o anúncio que você abriu (título, preço, vendidos, avaliações, vendedor, categoria, imagem) e colocar o botão.
+- Acesso a `*.mercadolivre.com.br`: ler o anúncio que você abriu e, na análise, a 1ª página da busca e as avaliações do anúncio (páginas públicas, uma de cada vez, com pausa).
 - Acesso a `radar-casas-king.vercel.app`: falar com o Radar usando o seu login do site.
 Sem acesso a outros sites, sem histórico de navegação, sem senhas.
 

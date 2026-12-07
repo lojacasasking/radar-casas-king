@@ -24,6 +24,9 @@
     produto: (url) => req("/api/extensao/produto?url=" + encodeURIComponent(url)),
     enviar: (url, obs) => req("/api/extensao/enviar", { method: "POST", body: { url, obs: obs || null } }),
     sair: () => req("/api/sair", { method: "POST" }),
+    fila: () => req("/api/extensao/fila", { timeout: 10000 }),
+    progresso: (pedido, status, reivindicar) => req("/api/extensao/progresso", { method: "POST", body: { pedido, status, reivindicar: !!reivindicar } }),
+    analise: (url, pedido, dados) => req("/api/extensao/analise", { method: "POST", body: { url, pedido: pedido || null, dados }, timeout: 30000 }),
     async abrir(caminho) { chrome.tabs.create({ url: (await base()) + (caminho || "/") }); },
   };
   g.RCK_API = API;

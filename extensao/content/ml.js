@@ -97,7 +97,8 @@
         .min .p,.min .s,.min .m{display:none}
       </style><div class="w"><div class="m" hidden role="status"></div><div class="b"><button class="p" title="Abrir a análise no painel lateral">Analisar no Radar</button><button class="s" title="Enviar este anúncio ao RADAR CASAS KING">Enviar</button><button class="x" title="Recolher" aria-label="Recolher botão do Radar">RK</button></div></div>`;
       const w = sh.querySelector(".w"), msg = sh.querySelector(".m");
-      const mostra = (html) => { msg.innerHTML = html; msg.hidden = false; clearTimeout(msg._t); msg._t = setTimeout(() => (msg.hidden = true), 9000); };
+      msg.onclick = (ev) => { const l = ev.target.closest("[data-l]"); if (l) { ev.preventDefault(); chrome.runtime.sendMessage({ tipo: "abrirRadar", caminho: l.dataset.l }); } };
+      const mostra = host.__mostra = (html, fixo) => { msg.innerHTML = html; msg.hidden = false; clearTimeout(msg._t); if (!fixo) msg._t = setTimeout(() => (msg.hidden = true), 9000); };
       sh.querySelector(".p").onclick = () => chrome.runtime.sendMessage({ tipo: "abrirPainel", info: info() }).then((r) => { if (r && !r.ok) mostra("Clique no ícone do Radar na barra do Chrome e em <b>Analisar</b> para abrir o painel."); }).catch(() => mostra("A extensão foi atualizada. Recarregue a página."));
       const env = sh.querySelector(".s");
       env.onclick = async () => {
@@ -106,11 +107,10 @@
         env.disabled = true; env.textContent = "Enviando…";
         try {
           const r = await chrome.runtime.sendMessage({ tipo: "enviar", url: i.produto.url, obs: i.produto });
-          if (r.ok) mostra(r.dados.estado === "pronto" ? `Análise disponível — <a href="#" data-l="${r.dados.link}">abrir resultado</a>` : "Análise recebida — processamento em andamento.");
+          if (r.ok) mostra(r.dados.estado === "pronto" ? `Análise disponível — <a href="#" data-l="${r.dados.link}">abrir resultado</a>` : r.dados.estado === "analisando" ? "Análise completa começou — leva de 1 a 3 minutos." : "Análise recebida — processamento em andamento.", r.dados.estado === "analisando");
           else mostra("Não enviado: " + r.erro.replace(/</g, "&lt;"));
         } catch (e) { mostra("A extensão foi atualizada. Recarregue a página e tente de novo."); }
         env.disabled = false; env.textContent = "Enviar";
-        const l = msg.querySelector("[data-l]"); if (l) l.onclick = (ev) => { ev.preventDefault(); chrome.runtime.sendMessage({ tipo: "abrirRadar", caminho: l.dataset.l }); };
       };
       sh.querySelector(".x").onclick = () => w.classList.toggle("min");
       document.documentElement.appendChild(host);
@@ -132,6 +132,12 @@
   ultimaUrl = location.href; avisa();
 
   chrome.runtime.onMessage.addListener((m, _s, responder) => {
+    if (m.tipo === "progresso" && host && host.__mostra) {
+      const barra = m.estado === "rodando" ? `<div style="height:6px;background:#e3ddd0;border-radius:3px;margin-top:6px"><div style="height:6px;width:${Math.round((m.etapa / m.total) * 100)}%;background:#c9a227;border-radius:3px"></div></div>` : "";
+      if (m.estado === "rodando") host.__mostra(`Analisando: ${String(m.texto).replace(/</g, "&lt;")} (${m.etapa}/${m.total})${barra}`, true);
+      else if (m.estado === "pronto") host.__mostra(`Análise pronta${m.nota != null ? ` — nota <b>${m.nota}</b>` : ""}. <a href="#" data-l="${m.link}">Abrir resultado</a>`);
+      else host.__mostra("Análise não terminou: " + String(m.texto).replace(/</g, "&lt;"));
+    }
     if (m.tipo === "ler") responder(info());
     else if (m.tipo === "busca") responder({ itens: lerBusca(m.limite || 60) });
   });

@@ -341,15 +341,16 @@ ${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página of
   function renderExtensao() {
     const el = $("#vExtensao"); if (el.dataset.ok) return; el.dataset.ok = 1;
     el.innerHTML = `<h2>Extensão do Chrome</h2>
-<p class="mut">Analise anúncios do Mercado Livre na própria página e envie ao Radar com um clique. Versão 0.1 (Mercado Livre).</p>
+<p class="mut">Analise anúncios do Mercado Livre na própria página e envie ao Radar com um clique. Versão 0.2 (Mercado Livre): análise completa em 1 a 3 minutos, feita no seu Chrome.</p>
 <div class="card"><h3>Instalar</h3><ol style="margin:6px 0 0;padding-left:20px;line-height:1.7">
 <li><a href="/downloads/radar-casas-king-extensao.zip" download>Baixar a extensão (.zip)</a> e descompactar (botão direito &gt; Extrair tudo).</li>
 <li>No Chrome, abrir <b>chrome://extensions</b> (digite na barra de endereço).</li>
 <li>Ligar <b>Modo do desenvolvedor</b>, no canto de cima à direita.</li>
 <li>Clicar em <b>Carregar sem compactação</b> e escolher a pasta <b>radar-casas-king-extensao</b>.</li>
 <li>Fixar o ícone <b>RK</b> na barra (ícone de quebra-cabeça).</li></ol>
+<p class="mut" style="margin-top:8px">Já tem a versão anterior? Substitua a pasta pelos arquivos novos e clique em recarregar (seta circular) na extensão em chrome://extensions.</p>
 <p class="mut" style="margin-top:8px">Não apague a pasta depois de instalar. A extensão usa o login deste site: se aparecer "Não conectado", clique em Entrar no Radar.</p></div>
-<div class="card" style="margin-top:10px"><h3>Usar</h3><p style="margin:4px 0">Abra um anúncio do Mercado Livre: no canto de baixo aparece <b>Analisar no Radar | Enviar</b>. O painel lateral tem Resumo, Vendas, Preços (com períodos de hoje a 24 meses), Lucro e Ações. Botão direito num link de anúncio também envia. Na busca, o painel lista os resultados visíveis para enviar até 10 de uma vez.</p>
+<div class="card" style="margin-top:10px"><h3>Usar</h3><p style="margin:4px 0">Abra um anúncio do Mercado Livre: no canto de baixo aparece <b>Analisar no Radar | Enviar</b>. <b>Enviar</b> faz a análise completa na hora (1 a 3 minutos), e links colados aqui no site também são analisados pela extensão enquanto o Chrome estiver aberto. O painel lateral tem Resumo, Vendas, Preços (com períodos de hoje a 24 meses), Lucro e Ações. Botão direito num link de anúncio também envia. Na busca, o painel lista os resultados visíveis para enviar até 10 de uma vez.</p>
 <p class="mut" style="margin:6px 0 0">Todo número vem marcado como observado, estimado, simulado ou indisponível. O histórico de preços começa na primeira leitura (monitor diário ou envio pela extensão); nada é inventado para trás.</p></div>`;
   }
 

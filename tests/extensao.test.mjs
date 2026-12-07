@@ -30,3 +30,20 @@ assert.equal(AN.estimativaVendas([{ quando: "2026-12-01T00:00:00Z", avaliacoes: 
 const e = AN.estimativaVendas([{ quando: "2026-12-01T00:00:00Z", avaliacoes: 100, vendidos: "+1000" }, { quando: "2026-12-03T00:00:00Z", avaliacoes: 110, vendidos: "+1000" }]);
 assert.equal(e.unidades, 91); assert.equal(AN.faixaVendidos("+10 mil vendidos"), 10000);
 console.log("ok: todos os testes da extensão passaram");
+
+// coleta: histórico por avaliações, busca e termo
+globalThis.window = globalThis; require("../extensao/lib/marketplaces.js"); require("../extensao/lib/coleta.js");
+const C = globalThis.RCK_COLETA;
+assert.equal(C.termoBusca("Kit 2 Sacos Para Lavar Tênis Na Máquina"), "sacos lavar tenis na");
+const lista = []; for (let i = 0; i < 20; i++) lista.push({ d: i < 10 ? "2026-10-05" : "2026-11-10", r: 2 });
+const hh = AN.historicoPorAvaliacoes(lista, 1000, 20, Date.parse("2026-12-07T02:00:00Z"));
+assert.deepEqual(hh.meses.map((m) => m.v), [500, 500, 0]); assert.equal(hh.meses[2].parcial, true); assert.equal(hh.desde, "out/2026");
+assert.equal(AN.historicoPorAvaliacoes([], 1000, 20), null);
+const sig = (o) => `"id":"POLYCARD","signal":${JSON.stringify(o)},"type":"title","text":"Produto ${o.item_id}"}`;
+const inner = `0:{"x":{"text":"1.223 resultados"},` + [sig({ item_id: "MLB1", prc: 30, sales: 10000, ads: true, ship_fs: true, ship_logistics: "full" }), sig({ item_id: "MLB2", prc: 20, sales: 500 }), sig({ item_id: "MLB3", prc: 40, sales: 10000, ads: true })].join(",");
+const html = `<script>_n.ctx.s["nr"].q(${JSON.stringify(inner)})</script>`;
+const b = C.lerBuscaHtml(html); assert.equal(b.total, 1223); assert.equal(b.rows.length, 3);
+const rs = C.resumoBusca(b, "x", "MLB2"); assert.equal(rs.posicao, 2); assert.equal(rs.ads.pctPatrocinado, 67); assert.equal(rs.precos.maisVende.v, 35); assert.equal(rs.top10[0].url, "https://produto.mercadolivre.com.br/MLB-1");
+const rel = C.montar({ titulo: "X", preco: 39.9, vendidosArredondado: 1000, itemId: "MLB2" }, rs, { lista, paginas: 3 }, Date.parse("2026-12-07T02:00:00Z"));
+assert.ok(rel.custoMax > 0 && rel.custoMax < 39.9); assert.ok(rel.veredito.startsWith("Resumo automático")); assert.equal(rel.anuncios, 1223);
+console.log("ok: coleta da extensão");

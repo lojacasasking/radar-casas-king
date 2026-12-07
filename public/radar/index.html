@@ -359,6 +359,7 @@ function drawQueue(){const agora=Date.now(),pend=fila.filter(p=>['fila','analisa
   else if(e==='analisando'){const m=String(p.status).match(/\((\d)\/(\d)\)/);txt='Analisando agora'+(m?` · etapa ${m[1]} de ${m[2]}`:'')+': '+esc(String(p.status).replace(/^analisando:?\s*/i,'').replace(/\(\d\/\d\)/,'').trim()||'coletando preços, vendas e concorrentes')+'. Leva alguns minutos.'}
   else{const atrasado=agora-env>75*60000;
    txt=(pos?`${pos}º na fila · `:'')+`próxima rodada às <b>${hm(prox)}</b> (faltam ${dur(prox-agora)})`+(desdeRodada!==null&&desdeRodada<15?' · a rodada anterior pode estar em andamento':'')+` · enviado há ${dur(agora-env)}`;
+   txt+='<br><span class="mut">Com a extensão do Chrome aberta, links colados aqui são analisados em 1 a 3 minutos.</span>';
    if(atrasado)txt+=`<br><span style="color:var(--bad)">Passou uma rodada sem resposta. A fila só anda com o computador ligado e o app Claude aberto.</span>`}
   return `<div class="fl ${e}"><div class="fl-t">${esc((p.url||'').replace(/^https:\/\/(www\.|produto\.)?/,'').slice(0,60))}</div>
 <div class="fl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${nivel}" aria-valuetext="${PASSOS[nivel]}">${PASSOS.map((n,i)=>`<span class="${i<=nivel?(e==='erro'&&i===nivel?'x':'on'):''}${i===nivel&&e!=='pronto'&&e!=='erro'?' now':''}">${n}</span>`).join('')}</div>

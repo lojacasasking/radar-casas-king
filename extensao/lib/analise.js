@@ -97,5 +97,29 @@
     return { ...k, margem, margemPct: margem / e.preco, pagarMax, precoMin, adsMax, riscos };
   }
 
-  g.RCK_AN = { TZ, PERIODOS, intervalo, anterior, noPeriodo, dataBR, dataHoraBR, estatPrecos, alteracoes, faixaVendidos, estimativaVendas, calculaLucro, inicioDia };
+
+  const brl = (v) => (typeof v === "number" && isFinite(v) ? v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—");
+  const mesLocal = (ms) => new Date(ms + OFF).toISOString().slice(0, 7);
+  /* Vendas por mês de UM anúncio: datas reais das avaliações dão o formato da curva; o total é escalado para os vendidos que o ML mostra.
+     Usa as notas 1–3 (alcançam meses antigos) quando houver pelo menos 15; senão todas. É estimativa. */
+  function historicoPorAvaliacoes(lista, total, preco, agora) {
+    if (!lista || !lista.length || !total) return null;
+    agora = agora || Date.now();
+    const baixas = lista.filter((x) => x.r <= 3), amostra = baixas.length >= 15 ? baixas : lista;
+    const cont = {}; for (const x of amostra) { const k = x.d.slice(0, 7); cont[k] = (cont[k] || 0) + 1; }
+    const desdeD = amostra.map((x) => x.d).sort()[0];
+    const atual = mesLocal(agora);
+    const meses = []; let [y, m] = desdeD.slice(0, 7).split("-").map(Number);
+    while (true) { const k = `${y}-${String(m).padStart(2, "0")}`; meses.push(k); if (k >= atual || meses.length > 60) break; m++; if (m > 12) { m = 1; y++; } }
+    const soma = meses.reduce((a, k) => a + (cont[k] || 0), 0) || 1;
+    const out = meses.map((k) => ({ m: k, v: Math.round(((cont[k] || 0) / soma) * total), ...(k === atual ? { parcial: true } : {}) }));
+    const cheios = out.filter((x) => !x.parcial).map((x) => x.v);
+    let tendencia = null;
+    if (cheios.length >= 6) { const a = cheios.slice(-3).reduce((p, q) => p + q, 0), b = cheios.slice(-6, -3).reduce((p, q) => p + q, 0); tendencia = b ? a / b - 1 : null; }
+    const nomes = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    const desde = nomes[+desdeD.slice(5, 7) - 1] + "/" + desdeD.slice(0, 4);
+    return { desde, meses: out, tendencia, amostra: amostra.length, faturamento: typeof preco === "number" ? Math.round(out.reduce((a, x) => a + x.v, 0) * preco) : null,
+      metodo: `Estimativa: datas reais de ${amostra.length} avaliações ${amostra === baixas ? "de 1 a 3 estrelas" : ""} lidas no ML dão o formato da curva; o total foi escalado para os vendidos que o ML mostra (${total.toLocaleString("pt-BR")}, arredondado). Faturamento usa o preço de hoje. Supõe que a proporção de avaliações por venda é estável.`.replace("  ", " ") };
+  }
+  g.RCK_AN = { TZ, PERIODOS, intervalo, anterior, noPeriodo, dataBR, dataHoraBR, estatPrecos, alteracoes, faixaVendidos, estimativaVendas, calculaLucro, inicioDia, historicoPorAvaliacoes, brl };
 })(typeof self !== "undefined" ? self : globalThis);

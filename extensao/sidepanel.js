@@ -10,7 +10,7 @@
 
   let tabId = null, info = null, radar = null, radarErro = null, carregandoRadar = false, chaveAtual = null;
   let aba = "resumo", periodo = "30d", pIni = "", pFim = "", grafico = "ambos";
-  let lucroEnt = null, envio = null, busca = null;
+  let lucroEnt = null, envio = null, busca = null, coleta = null;
 
   /* ---------- modo simples / avançado (o mesmo dado, mais ou menos detalhe) ---------- */
   chrome.storage.local.get("modo").then((o) => setModo(o.modo === "avancado"));
@@ -32,7 +32,7 @@
   function aplica(i) {
     const nova = i && i.tipo === "produto" && i.ids ? i.ids.chave : null;
     info = i;
-    if (nova !== chaveAtual) { chaveAtual = nova; radar = null; radarErro = null; envio = null; lucroEnt = null; if (aba === "resultados" || !nova) aba = "resumo"; if (nova) carregaRadar(); }
+    if (nova !== chaveAtual) { chaveAtual = nova; radar = null; radarErro = null; envio = null; lucroEnt = null; coleta = null; if (nova) chrome.storage.session.get("coleta:" + nova).then((o) => { coleta = o["coleta:" + nova] || null; desenha(); }); if (aba === "resultados" || !nova) aba = "resumo"; if (nova) carregaRadar(); }
     if (i && i.tipo === "busca") { aba = "resultados"; } else if (aba === "resultados") aba = "resumo";
     desenha();
   }
@@ -48,7 +48,12 @@
   }
   chrome.tabs.onActivated.addListener(() => { if (!new URLSearchParams(location.search).get("tab")) abaAtiva(); });
   chrome.tabs.onUpdated.addListener((id, ch) => { if (id === tabId && ch.url) setTimeout(abaAtiva, 900); });
-  chrome.storage.onChanged.addListener((ch, area) => { if (area === "session" && tabId != null && ch["aba:" + tabId]) aplica(ch["aba:" + tabId].newValue); });
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area !== "session") return;
+    if (tabId != null && ch["aba:" + tabId]) aplica(ch["aba:" + tabId].newValue);
+    if (chaveAtual && ch["coleta:" + chaveAtual]) { const antes = coleta && coleta.estado; coleta = ch["coleta:" + chaveAtual].newValue; if (coleta && coleta.estado === "pronto" && antes !== "pronto") { envio = null; carregaRadar(); } else desenha(); }
+  });
+  setInterval(() => { if (coleta && coleta.estado === "rodando") { const el = document.getElementById("cTempo"); if (el) el.textContent = Math.round((Date.now() - coleta.inicio) / 1000) + " s"; } }, 1000);
 
   /* ---------- desenho ---------- */
   const ABAS_PRODUTO = [["resumo", "Resumo"], ["vendas", "Vendas"], ["precos", "Preços"], ["lucro", "Lucro"], ["acoes", "Ações"]];
@@ -66,6 +71,7 @@
     nav.innerHTML = ABAS_PRODUTO.map(([k, t]) => `<button role="tab" aria-selected="${aba === k}" data-aba="${k}">${t}</button>`).join("");
     nav.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => { aba = b.dataset.aba; desenha(); }));
     main.innerHTML = { resumo: resumoHtml, vendas: vendasHtml, precos: precosHtml, lucro: lucroHtml, acoes: acoesHtml }[aba]();
+    ligaColeta();
     ({ resumo: ligaSessao, vendas: ligaPeriodo, precos: ligaPeriodo, lucro: ligaLucro, acoes: ligaAcoes }[aba] || (() => {}))();
     $("#bAbrir").textContent = radar && radar.relatorio ? "Abrir ficha no Radar" : "Abrir no Radar";
   }
@@ -76,6 +82,24 @@
 <div class="row"><span class="big">${brl(p.preco)}</span>${tag("obs", "Lido agora na página aberta")}</div>
 <div class="mut peq">Mercado Livre · ${esc(info.ids.anuncio || info.ids.up || info.ids.produto || "")}${p.vendedor ? " · " + esc(p.vendedor) : ""}</div></div></div>`;
   }
+  function coletaHtml() {
+    if (!coleta) return "";
+    if (coleta.estado === "rodando") return `<div class="card aviso" role="status"><b>Análise completa em andamento</b> · <span id="cTempo">${Math.round((Date.now() - coleta.inicio) / 1000)} s</span>
+<div style="height:8px;background:#e3ddd0;border-radius:4px;margin:8px 0 4px"><div style="height:8px;width:${Math.round((coleta.etapa / coleta.total) * 100)}%;background:#c9a227;border-radius:4px;transition:width .4s"></div></div>
+<div class="peq">Etapa ${coleta.etapa} de ${coleta.total}: ${esc(coleta.texto)}. Costuma levar de 1 a 3 minutos.</div></div>`;
+    if (coleta.estado === "pronto") return `<div class="card okc" role="status"><b>${esc(coleta.texto[0].toUpperCase() + coleta.texto.slice(1))}.</b>${coleta.nota != null ? ` Nota ${coleta.nota} (confiança ${coleta.confianca}%).` : ""} <a href="#" id="cAbrir">Abrir ficha completa</a></div>`;
+    return `<div class="card erro" role="alert"><b>A análise não terminou:</b> ${esc(coleta.texto)}. <button class="sec" id="cDeNovo">Tentar de novo</button></div>`;
+  }
+  function ligaColeta() {
+    const a = $("#cAbrir"); if (a) a.onclick = (ev) => { ev.preventDefault(); API.abrir(coleta.link); };
+    const d = $("#cDeNovo"); if (d) d.onclick = reanalisar;
+  }
+  async function reanalisar() {
+    if (coleta && coleta.estado === "rodando") return;
+    coleta = { estado: "rodando", etapa: 0, total: 4, texto: "começando", inicio: Date.now() }; desenha();
+    const r = await chrome.runtime.sendMessage({ tipo: "reanalisar", url: info.produto.url, tabId });
+    if (!r.ok) { coleta = { estado: "erro", texto: r.erro, inicio: Date.now() }; desenha(); }
+  }
   function estadoRadarHtml() {
     if (carregandoRadar) return `<div class="card"><p class="mut">Consultando o Radar…</p></div>`;
     if (radarErro) return `<div class="card erro"><b>Não consegui consultar o Radar.</b><p>${esc(radarErro.erro)}</p>${radarErro.status === 401 ? `<button id="sEntrar">Entrar no Radar</button>` : `<button class="sec" id="sTentar">Tentar de novo</button>`}</div>`;
@@ -85,19 +109,19 @@
       const n = typeof r.nota === "number" ? r.nota : null;
       const faixa = n == null ? "" : n >= 75 ? "grande potencial" : n >= 60 ? "para analisar" : n >= 40 ? "razoável" : "ruim";
       return `<div class="card okc"><h3>Análise do Radar (${esc(r.data || "")})</h3>
-${n != null ? `<p><span class="big">${n}</span>/100 · ${esc(faixa)} ${tag("est", "Nota calculada pelo Radar a partir dos dados do relatório")}</p>` : ""}
+${n != null ? `<p><span class="big">${n}</span>/100 · ${esc(faixa)}${r.notaConfianca != null ? ` · confiança ${r.notaConfianca}%` : ""} ${tag("est", "Nota calculada pelo Radar a partir dos dados do relatório")}</p>` : ""}
 ${r.veredito ? `<p>${esc(r.veredito)}</p>` : ""}
 ${Array.isArray(r.riscos) && r.riscos.length ? `<details><summary>Principais riscos (${r.riscos.length})</summary><ul>${r.riscos.map((x) => `<li>${esc(typeof x === "string" ? x : x.t || x.texto || JSON.stringify(x))}</li>`).join("")}</ul></details>` : ""}
 ${typeof r.custoMax === "number" ? `<p><b>Pagar no máximo ao fornecedor:</b> ${brl(r.custoMax)} ${tag("est")}</p>` : ""}
 <p class="mut peq">Nota alta com poucos dados não justifica comprar estoque sozinha: confira a confiança na ficha.</p></div>`;
     }
     if (pd) return `<div class="card aviso"><b>Análise recebida — processamento em andamento.</b><p class="mut peq">Pedido nº ${esc(pd.id)} desde ${esc(AN.dataHoraBR(Date.parse(pd.criado)))} (${esc(pd.status)}). A fila é processada de hora em hora.</p></div>`;
-    return `<div class="card aviso"><b>Este anúncio ainda não foi analisado no Radar.</b><p class="mut peq">Clique em <b>Analisar no Radar Casas King</b> para enviar. A observação de preço de agora também fica registrada.</p></div>`;
+    return `<div class="card aviso"><b>Este anúncio ainda não foi analisado no Radar.</b><p class="mut peq">Clique em <b>Analisar no Radar Casas King</b>: a análise completa sai em 1 a 3 minutos, feita aqui no seu Chrome.</p></div>`;
   }
   function resumoHtml() {
     const p = info.produto;
     const prox = radar && radar.relatorio ? "Abrir a ficha completa e conferir a margem com a cotação do fornecedor." : radar && radar.pedido ? "Aguardar a análise (fila de hora em hora)." : "Enviar ao Radar para a análise completa.";
-    return `${produtoTopo()}${envioHtml()}${estadoRadarHtml()}
+    return `${produtoTopo()}${coletaHtml()}${envioHtml()}${estadoRadarHtml()}
 <div class="card"><h3>O que a página mostra</h3><dl class="kv">
 <dt>Condição</dt><dd>${esc(p.condicao || "—")}</dd>
 <dt>Vendidos</dt><dd>${esc(p.vendidos || "não exibido")} ${p.vendidos ? tag("obs", "Faixa arredondada e acumulada desde a criação do anúncio") : tag("ind")}</dd>
@@ -229,8 +253,9 @@ ${r.riscos.length ? `<ul>${r.riscos.map((x) => `<li>${esc(x)}</li>`).join("")}</
   /* ---------- ações ---------- */
   function acoesHtml() {
     const tem = radar && radar.relatorio;
-    return `${produtoTopo()}${envioHtml()}<div class="card"><h3>Ações</h3><div class="row" style="flex-direction:column;align-items:stretch">
+    return `${produtoTopo()}${coletaHtml()}${envioHtml()}<div class="card"><h3>Ações</h3><div class="row" style="flex-direction:column;align-items:stretch">
 <button id="aEnviar">Enviar ao Radar Casas King</button>
+<button class="sec" id="aRefazer">Refazer a análise completa agora</button>
 ${tem ? `<button class="sec" id="aFicha">Abrir ficha completa</button>` : ""}
 <button class="sec" id="aLucro">Lucro por marketplace no Radar</button>
 <button class="sec" id="aFunil">Funil de decisão no Radar</button>
@@ -240,6 +265,7 @@ ${tem ? `<button class="sec" id="aFicha">Abrir ficha completa</button>` : ""}
   }
   function ligaAcoes() {
     $("#aEnviar").onclick = enviar;
+    $("#aRefazer").onclick = reanalisar;
     const f = $("#aFicha"); if (f) f.onclick = () => API.abrir(radar.relatorio.link);
     $("#aLucro").onclick = () => API.abrir("/#lucro");
     $("#aFunil").onclick = () => API.abrir("/#funil");
