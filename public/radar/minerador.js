@@ -21,11 +21,84 @@
   }
 
   function vivo(st) {
-    if (!st || !st.sinal) return { ok: false, txt: "A extensão ainda não deu sinal." };
+    if (!st || !st.sinal) return { ok: false, txt: "sem uso" };
     const min = (Date.now() - st.sinal) / 60000;
     if (st.ligado && min < 4) return { ok: true, txt: "Minerando agora (último sinal " + quando(st.sinal) + ")" };
     if (min < 4) return { ok: false, txt: "Parado (último sinal " + quando(st.sinal) + ")" };
-    return { ok: false, txt: "Sem sinal da extensão desde " + quando(st.sinal) + ". O Chrome está aberto e com a extensão 0.4 instalada?" };
+    return { ok: false, txt: "último sinal " + quando(st.sinal) };
+  }
+
+
+  /* ---------- Minerador no SERVIDOR (não depende do Chrome) ---------- */
+  const ESTADO_CANAL = { op: ["OPERACIONAL", "#1f6f43"], parc: ["PARCIALMENTE OPERACIONAL", "#8a6d00"], aut: ["AGUARDANDO AUTORIZAÇÃO", "#3b5b8a"], sem: ["SEM FONTE DISPONÍVEL", "#666"], erro: ["ERRO", "#b3261e"] };
+  function canais() {
+    const sv = dados.servidor || {}, f = sv.fontes || {};
+    const t = (k) => (f[k] ? (f[k].ok ? "respondeu" : f[k].detalhe) + " em " + quando(f[k].quando) : "ainda não testado");
+    const ml = sv.apiML ? "op" : "parc";
+    const lista = [
+      { id: "ml", nome: "Mercado Livre", estado: ml, fonte: sv.apiML ? "API oficial conectada + avaliações públicas" : "Avaliações públicas (servidor) · API oficial aguardando aprovação do ML (~16/12)",
+        faz: sv.apiML ? "Descobre os mais vendidos por categoria e reavalia produtos" : "Reavalia produtos já conhecidos (histórico, vendas por dia, dores). Descobrir produtos novos no servidor depende da API.",
+        teste: "Páginas: " + t("ml_paginas") + " · Avaliações: " + t("ml_avaliacoes") },
+      { id: "shopee", nome: "Shopee", estado: "aut", fonte: "API de parceiro (exige cadastro e aprovação da Shopee)", faz: "Nada automático ainda", teste: t("shopee") },
+      { id: "amazon", nome: "Amazon Brasil", estado: "aut", fonte: "SP-API (exige conta de vendedor Amazon e app aprovado)", faz: "Nada automático ainda", teste: t("amazon") },
+      { id: "tiktok", nome: "TikTok Shop Brasil", estado: "aut", fonte: "TikTok Shop Partner API (conta de vendedor) · Kalodata/FastMoss são pagos e sem acesso livre", faz: "Nada automático ainda", teste: t("tiktok") },
+      { id: "magalu", nome: "Magalu", estado: "aut", fonte: "API do Parceiro Magalu (exige conta de lojista)", faz: "Nada automático ainda", teste: t("magalu") },
+    ];
+    const outros = (window.MARKETPLACES || []).filter((m) => !/^ml_|shopee|amazon|tiktok|magalu/.test(m.id)).map((m) => ({ id: m.id, nome: m.nome, estado: "sem", fonte: "Sem API pública para pesquisa de produtos", faz: "Entra no cálculo de lucro (tarifas cadastradas)", teste: "—" }));
+    return lista.concat(outros);
+  }
+  function servidorHtml() {
+    const c = dados.cfg, sv = dados.servidor || {}, ct = sv.contadores || {};
+    const ult = sv.agendador && sv.agendador.ultimaChamada;
+    const agOk = ult && Date.now() - ult < 25 * 60e3;
+    const estado = !c.ligado ? ["Desligado", "#666"] : c.pausado ? ["Pausado", "#8a6d00"] : agOk ? ["Ligado — rodando no servidor", "#1f6f43"] : ["Ligado, mas o agendador do servidor não respondeu", "#b3261e"];
+    const prox = c.ligado && !c.pausado && ult ? ult + (sv.intervaloMin || 10) * 60e3 : null;
+    const uc = sv.ultimoCiclo;
+    const erros = Object.entries(sv.erros || {}).filter(([, v]) => v);
+    return `<div class="card"><div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;justify-content:space-between">
+<div style="flex:1;min-width:240px"><h3 style="margin:0">Minerador autônomo <span class="tag" style="background:${estado[1]};color:#fff">${esc(estado[0])}</span></h3>
+<p class="mut" style="margin:4px 0 0">Roda no servidor do Radar a cada ${esc(sv.intervaloMin || 10)} minutos, mesmo com o Chrome fechado e o computador desligado. O que aparece aqui vem dos registros do servidor.</p></div>
+<div class="toolbar" style="margin:0">${c.ligado ? `<button class="sec" data-cmd="desligar">Desligar</button>${c.pausado ? `<button data-cmd="retomar">Retomar</button>` : `<button class="sec" data-cmd="pausar">Pausar</button>`}` : `<button data-cmd="ligar">Ligar minerador</button>`}<button class="sec" data-cmd="agora">Minerar agora</button></div></div>
+<p id="mnCmdMsg" class="mut" style="margin:6px 0 0"></p>
+<div class="kpis" style="margin-top:10px">
+<div class="kpi"><span class="l">Agendador (servidor)</span><b style="font-size:15px">${ult ? (agOk ? "ativo" : "parado") : "não configurado"}</b><span class="l">${ult ? "última chamada " + quando(ult) : "aguardando 1ª chamada"}</span></div>
+<div class="kpi"><span class="l">Último ciclo</span><b style="font-size:15px">${uc ? quando(uc.fim) : "—"}</b><span class="l">${uc ? `${uc.tarefas} tarefas em ${uc.duracaoSeg} s (${uc.origem === "manual" ? "manual" : "automático"})` : ""}</span></div>
+<div class="kpi"><span class="l">Próxima execução</span><b style="font-size:15px">${prox ? quando(prox) : "—"}</b></div>
+<div class="kpi"><span class="l">Ciclos feitos</span><b>${num(ct.ciclos)}</b></div>
+<div class="kpi"><span class="l">Na fila</span><b>${num(sv.filaTamanho)}</b></div></div>
+<div class="kpis">
+<div class="kpi"><span class="l">Categorias (API)</span><b>${num(ct.categorias)}</b></div>
+<div class="kpi"><span class="l">Produtos encontrados</span><b>${num(ct.encontrados)}</b></div>
+<div class="kpi"><span class="l">Analisados / reavaliados</span><b>${num(ct.analisados)}</b></div>
+<div class="kpi"><span class="l">Aguardando informações</span><b>${num(ct.aguardando)}</b></div>
+<div class="kpi"><span class="l">Descartados após 3 tentativas</span><b>${num(ct.descartados)}</b></div></div>
+${!ult ? `<div class="card" style="background:#fff8e1;margin-top:8px"><b>Falta ligar o agendador do servidor (uma vez só).</b><p class="mut" style="margin:4px 0 0">Enquanto ele não chamar o Radar, o minerador só roda quando você clica em "Minerar agora". O passo a passo está na conversa com o Claude.</p></div>` : ""}
+${sv.aguardandoAPI ? `<p class="mut" style="margin:8px 0 0"><b>Hoje:</b> o servidor reavalia os produtos que o Radar já conhece (histórico, vendas por dia, dores dos compradores, tendência). Descobrir produtos novos no servidor depende da API oficial do Mercado Livre (pedido enviado 06/12, resposta prevista até ~16/12). As páginas do ML pedem verificação de robô quando lidas pelo servidor, e o Radar não contorna isso.</p>` : ""}
+${erros.length ? `<p style="margin:8px 0 0;color:#b3261e"><b>Erros por fonte:</b> ${erros.map(([k, v]) => `${esc(k)}: ${esc(v.msg)} (${quando(v.quando)})`).join(" · ")}</p>` : ""}
+${(sv.log || []).length ? `<details style="margin-top:8px"><summary>Registro do servidor</summary><ul class="mut" style="margin:6px 0 0;padding-left:18px">${sv.log.slice().reverse().slice(0, 20).map((l) => `<li>${quando(l.q)} · ${esc(l.t)}</li>`).join("")}</ul></details>` : ""}</div>
+<details class="card" style="margin-top:10px"><summary><b>Marketplaces</b> <span class="mut">(estado real de cada fonte)</span></summary>
+<div class="scroll"><table class="stack"><thead><tr><th>Usar</th><th>Marketplace</th><th>Estado</th><th>Fonte</th><th>O que faz hoje</th><th>Último teste do servidor</th></tr></thead><tbody>
+${canais().map((k) => `<tr><td><input type="checkbox" data-mp="${esc(k.id)}" style="width:auto" ${k.estado === "op" || k.estado === "parc" ? "" : "disabled"} ${(c.marketplaces || []).includes(k.id) ? "checked" : ""}></td><td>${esc(k.nome)}</td><td><span class="tag" style="background:${ESTADO_CANAL[k.estado][1]};color:#fff">${ESTADO_CANAL[k.estado][0]}</span></td><td>${esc(k.fonte)}</td><td>${esc(k.faz)}</td><td class="mut">${esc(k.teste)}</td></tr>`).join("")}</tbody></table></div>
+<div class="toolbar"><button class="sec" data-cmd="testar">Testar fontes agora</button><button class="sec" id="mnSalvaMp">Salvar marketplaces</button></div>
+<p class="mut">Só dá para marcar o que funciona de verdade. Os outros mudam de estado quando a conta ou a API for aprovada. O Radar não contorna bloqueios nem verificação de robô.</p></details>`;
+  }
+  async function comando(cmd, btn) {
+    const msg = $("#mnCmdMsg"); if (btn) btn.disabled = true;
+    try {
+      if (cmd === "ligar" || cmd === "desligar") await salvarCfg({ ligado: cmd === "ligar", pausado: false });
+      if (cmd === "pausar" || cmd === "retomar") await salvarCfg({ pausado: cmd === "pausar" });
+      if (cmd === "agora" || cmd === "testar") {
+        if (msg) msg.textContent = cmd === "agora" ? "Rodando um ciclo no servidor (até 1 minuto)…" : "Testando as fontes a partir do servidor…";
+        const r = await fetch("/api/minerador", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tipo: cmd }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.erro || "erro " + r.status);
+        await carregar(); desenhar();
+        const m2 = $("#mnCmdMsg");
+        if (m2) m2.textContent = cmd === "testar" ? "Fontes testadas." : j.rodou ? `Ciclo feito: ${j.tarefas} tarefas em ${j.duracaoSeg} s. Na fila: ${j.fila}.` : `Não rodou: ${j.motivo}.`;
+        return;
+      }
+      await carregar(); desenhar();
+    } catch (e) { const m2 = $("#mnCmdMsg"); if (m2) m2.textContent = e.message; if (btn) btn.disabled = false; }
   }
 
   function statusHtml() {
@@ -33,17 +106,17 @@
     const v = vivo(st);
     const horas = st.inicio ? Math.max((Date.now() - st.inicio) / 3600e3, 0.01) : null;
     const ritmo = horas && st.analisados ? Math.round(st.analisados / horas) : null;
-    return `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between">
-<div><h3 style="margin:0">${c.ligado ? "Ligado" : "Desligado"} <span class="tag" style="background:${v.ok ? "#1f6f43" : "#8a6d00"};color:#fff">${esc(v.txt)}</span></h3>
-<p class="mut" style="margin:4px 0 0">Funciona com o Chrome aberto, a extensão instalada e o computador sem hibernar. Ele lê só páginas públicas do Mercado Livre, uma de cada vez, com pausas curtas para não ser bloqueado.</p></div>
-<button id="mnLiga" class="${c.ligado ? "sec" : ""}">${c.ligado ? "Desligar" : "Ligar e deixar minerando"}</button></div>
+    return `<details class="card" style="margin-top:10px" ${c.chrome ? "open" : ""}><summary><b>Ajudante no Chrome (opcional)</b></summary><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-top:8px">
+<div><h3 style="margin:0">Ajudante no Chrome (opcional): ${c.chrome ? "ligado" : "desligado"} <span class="tag" style="background:${v.ok ? "#1f6f43" : "#666"};color:#fff">${esc(v.txt)}</span></h3>
+<p class="mut" style="margin:4px 0 0">Não é necessário para o minerador. Se você quiser, a extensão também garimpa enquanto o seu Chrome estiver aberto: ela consegue ler os Mais vendidos do ML (que o servidor não consegue sem a API) e manda tudo para cá.</p></div>
+<button id="mnLiga" class="sec">${c.chrome ? "Desligar ajudante" : "Ligar ajudante no Chrome"}</button></div>
 <div class="kpis" style="margin-top:10px">
 <div class="kpi"><span class="l">Categorias lidas</span><b>${num(st.categorias)}</b></div>
 <div class="kpi"><span class="l">Mais vendidos vistos</span><b>${num(st.cards)}</b></div>
 <div class="kpi"><span class="l">Analisados a fundo</span><b>${num(st.analisados)}</b>${ritmo ? `<span class="l">~${ritmo}/hora</span>` : ""}</div>
-<div class="kpi"><span class="l">Ouro (nota ≥ ${esc(c.notaMin)})</span><b>${num(st.aprovados)}</b></div>
+<div class="kpi"><span class="l">Ouro achado pelo Chrome</span><b>${num(st.aprovados)}</b></div>
 <div class="kpi"><span class="l">Na fila</span><b>${num(st.candidatos)}</b><span class="l">${num(st.filaCategorias)} categorias</span></div></div>
-${(st.log || []).length ? `<details style="margin-top:8px"><summary>O que ele fez por último</summary><ul class="mut" style="margin:6px 0 0;padding-left:18px">${st.log.slice().reverse().slice(0, 15).map((l) => `<li>${quando(l.q)} · ${esc(l.t)}</li>`).join("")}</ul></details>` : ""}</div>`;
+${(st.log || []).length ? `<details style="margin-top:8px"><summary>O que ele fez por último</summary><ul class="mut" style="margin:6px 0 0;padding-left:18px">${st.log.slice().reverse().slice(0, 15).map((l) => `<li>${quando(l.q)} · ${esc(l.t)}</li>`).join("")}</ul></details>` : ""}</details>`;
   }
 
   function cfgHtml() {
@@ -112,17 +185,26 @@ ${ab ? `<h4 style="margin:12px 0 4px">Tendência 30 / 60 / 90 dias</h4>${tendHtm
 ${xs.map((x) => `<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(String(x.titulo || x.chave).slice(0, 70))}</a>${x.aprovado ? ' <span class="tag" style="background:#c9a227;color:#1b2a4a">OURO</span>' : ""}</td><td>${esc(String(x.categoria || "").split(" › ").slice(-1)[0])}</td><td class="n">${brl(x.preco)}</td><td class="n">${esc(x.nota)}</td><td class="n">${esc(x.confianca)}%</td><td>${quando(x.quando)}</td></tr>`).join("")}</tbody></table></div></details>`;
   }
 
+  function reavHtml() {
+    const xs = (dados.servidor && dados.servidor.reavaliados) || [];
+    if (!xs.length) return "";
+    return `<details class="card" style="margin-top:10px"><summary><b>Reavaliados pelo servidor</b> <span class="mut">(${xs.length} mais recentes)</span></summary><div class="scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Nota</th><th class="n">Confiança</th><th>Quando</th></tr></thead><tbody>
+${xs.map((x) => `<tr><td><a href="#p/${encodeURIComponent(x.relatorio)}">${esc(String(x.titulo || x.relatorio).slice(0, 70))}</a></td><td class="n">${esc(x.nota)}</td><td class="n">${esc(x.confianca)}%</td><td>${quando(x.quando)}</td></tr>`).join("")}</tbody></table></div></details>`;
+  }
+
   function desenhar() {
     const el = $("#vMinerador");
     const d0 = $("#mnCfg"); if (d0) cfgAberto = d0.open;
     const ouro = (dados.achados || []).filter((a) => a.aprovado !== false);
     el.innerHTML = `<h2>Minerador de produtos</h2>
-<p class="mut">Deixe ligado (de preferência a noite toda). Ele percorre os Mais vendidos do Mercado Livre por categoria e subcategoria, analisa cada candidato a fundo e guarda aqui só os que passam da nota mínima, com o porquê, a dor que resolvem, a tendência de 30/60/90 dias, subnichos com menos concorrência e onde procurar fornecedores.</p>
-${statusHtml()}${cfgHtml()}
+<p class="mut">Ligue uma vez e ele trabalha sozinho no servidor. Guarda aqui só os produtos que passam da nota mínima, com o porquê, a dor que resolvem, a tendência de 30/60/90 dias, subnichos com menos concorrência e onde procurar fornecedores.</p>
+${servidorHtml()}${cfgHtml()}
 <h3 style="margin-top:16px">Ouro encontrado (${ouro.length})</h3>
 ${ouro.length ? ouro.map(achadoHtml).join("") : `<div class="card empty">Nenhum produto passou da nota ${esc(dados.cfg.notaMin)} ainda. A nota 76+ é rara de propósito: só entra o que tem demanda, margem e concorrência boas ao mesmo tempo.</div>`}
-${analisadosHtml()}`;
-    $("#mnLiga").onclick = async (e) => { e.target.disabled = true; try { await salvarCfg({ ligado: !dados.cfg.ligado }); } catch (x) { alert(x.message); } desenhar(); };
+${analisadosHtml()}${reavHtml()}${statusHtml()}`;
+    $("#mnLiga").onclick = async (e) => { e.target.disabled = true; try { await salvarCfg({ chrome: !dados.cfg.chrome }); } catch (x) { alert(x.message); } desenhar(); };
+    el.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => comando(b.dataset.cmd, b)));
+    const smp = $("#mnSalvaMp"); if (smp) smp.onclick = async () => { const mps = [...el.querySelectorAll("[data-mp]")].filter((i) => i.checked).map((i) => i.dataset.mp); try { await salvarCfg({ marketplaces: mps }); smp.textContent = "Salvo"; } catch (x) { smp.textContent = x.message; } };
     $("#mnSalvar").onclick = async () => {
       const cats = [...el.querySelectorAll("[data-cat]")].filter((i) => i.checked).map((i) => i.dataset.cat);
       try {

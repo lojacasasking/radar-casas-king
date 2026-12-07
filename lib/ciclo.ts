@@ -1,0 +1,129 @@
+// Ciclo do Minerador no servidor: chamado pelo agendador (Supabase pg_cron, a cada 10 min) ou pelo botão "Minerar agora".
+// Cada ciclo trabalha no máximo ~45 s (limite do Vercel grátis), guarda o progresso no banco e solta a trava.
+import { db } from "@/lib/db";
+import { tokenML, getML } from "@/lib/ml";
+import { calcNota } from "@/lib/nota";
+import { reavaliar, testarFontes } from "@/lib/motor";
+
+type R = Record<string, any>;
+const ORCAMENTO_MS = 45_000;
+export const INTERVALO_MIN = 10;
+
+export const CFG_PADRAO: R = { ligado: false, pausado: false, notaMin: 76, confMin: 60, precoMin: 30, precoMax: 350, vendasMin: 500, notaCompradorMin: 4.0, profundidade: 4,
+  categorias: ["MLB1574", "MLB263532", "MLB1071", "MLB5672", "MLB1276", "MLB1384", "MLB1500", "MLB1499"], marketplaces: ["ml"], maxPorCiclo: 6, pausaProduto: 3, subnichos: 6 };
+
+async function ler(chave: string) {
+  const { data, error } = await db().from("config").select("valor").eq("chave", chave).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data?.valor ?? null) as R | null;
+}
+async function grava(chave: string, valor: R) {
+  const { error } = await db().from("config").upsert({ chave, valor });
+  if (error) throw new Error(error.message);
+}
+export async function cfgMinerador() { const c = (await ler("minerador")) || {}; const o: R = { ...CFG_PADRAO, ...c }; if (o.excluir == null) delete o.excluir; return o; }
+export async function estadoServidor() { return (await ler("minerador_srv")) || { contadores: {}, erros: {}, log: [] }; }
+
+// Trava atômica: só um ciclo por vez (o UPDATE só pega a linha se a trava anterior já venceu).
+async function pegaTrava(id: string, ms: number) {
+  const d = db(); const agora = Date.now();
+  await d.from("config").upsert({ chave: "minerador_trava", valor: { ate: 1000000000000, id: "inicial" } }, { onConflict: "chave", ignoreDuplicates: true });
+  const { data, error } = await d.from("config").update({ valor: { ate: agora + ms, id } }).eq("chave", "minerador_trava").lt("valor->>ate", String(agora)).select("chave");
+  if (error) throw new Error(error.message);
+  return (data || []).length === 1;
+}
+async function soltaTrava(id: string) {
+  await db().from("config").update({ valor: { ate: 1000000000000, id: "livre" } }).eq("chave", "minerador_trava").eq("valor->>id", id);
+}
+
+function anota(st: R, t: string) { st.log = [...(st.log || []), { q: Date.now(), t }].slice(-60); }
+const soma = (st: R, k: string, n = 1) => { st.contadores = st.contadores || {}; st.contadores[k] = (st.contadores[k] || 0) + n; };
+
+// Fila: tarefas pequenas e retomáveis. "descobrir" precisa da API oficial do ML; "reavaliar" funciona hoje (avaliações públicas).
+async function encheFila(st: R, cfg: R, token: string | null) {
+  const fila: R[] = [];
+  if (token && cfg.marketplaces.includes("ml")) for (const c of cfg.categorias) fila.push({ t: "descobrir", cat: c, dep: 0 });
+  else st.aguardandoAPI = true;
+  // reavaliar os produtos já conhecidos mais antigos (máx. 30 por volta)
+  const { data } = await db().from("relatorios").select("id, atualizado, dados->anuncio").order("atualizado", { ascending: true }).limit(200);
+  const velhos = (data || []).filter((r: R) => r.anuncio?.itemId && Date.now() - Date.parse(r.atualizado) > 20 * 3600e3).slice(0, 30);
+  for (const r of velhos) fila.push({ t: "reavaliar", id: r.id });
+  st.volta = (st.volta || 0) + 1;
+  anota(st, `Volta ${st.volta}: ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
+  return fila;
+}
+
+async function tarefa(f: R, st: R, cfg: R, token: string | null) {
+  if (f.t === "reavaliar") {
+    const { data } = await db().from("relatorios").select("id, data, dados").eq("id", f.id).maybeSingle();
+    if (!data) return;
+    const d = data.dados as R;
+    const r = await reavaliar(d);
+    if (!r.ok) { soma(st, "aguardando"); anota(st, `Sem dados novos para "${String(d.titulo || f.id).slice(0, 50)}": ${r.motivo}`); st.erros.ml_avaliacoes = { quando: Date.now(), msg: r.motivo }; return; }
+    const novo: R = { ...d, ...r.novo, dores: r.dores, tendencia: r.tendencia, servidor: { reavaliado: new Date().toISOString(), paginas: r.paginas, aviso: r.aviso, metodo: "Reavaliado pelo Minerador no servidor com as avaliações públicas do anúncio (sem Chrome)." } };
+    const n = calcNota(novo); novo.nota = n.nota; novo.notaConfianca = n.confianca;
+    const { error } = await db().from("relatorios").update({ dados: novo, atualizado: new Date().toISOString() }).eq("id", f.id);
+    if (error) throw new Error(error.message);
+    soma(st, "analisados");
+    if (d.minerador) soma(st, "ouroReavaliado");
+    anota(st, `Reavaliado: ${String(d.titulo || f.id).slice(0, 60)} — nota ${n.nota} (confiança ${n.confianca}%), ${r.paginas} páginas de avaliações.`);
+    await db().from("coletas").insert({ origem: "minerador-servidor", resultado: { tipo: "reavaliar", relatorio: f.id, titulo: d.titulo, nota: n.nota, confianca: n.confianca } });
+    return;
+  }
+  if (f.t === "descobrir") {
+    if (!token) { soma(st, "aguardando"); return; }
+    // API oficial: os 20 mais vendidos da categoria. Quando a API estiver conectada, os candidatos entram como "analisar".
+    const h = await getML(`/highlights/MLB/category/${f.cat}`, token);
+    const ids = ((h?.content || []) as R[]).filter((x) => x.type === "ITEM" || x.type === "USER_PRODUCT" || x.type === "PRODUCT").map((x) => ({ id: x.id, tipo: x.type }));
+    soma(st, "categorias"); soma(st, "encontrados", ids.length);
+    st.descobertos = [...(st.descobertos || []), ...ids.map((x) => ({ ...x, cat: f.cat, quando: Date.now() }))].slice(-300);
+    anota(st, `Categoria ${f.cat} (API oficial): ${ids.length} mais vendidos encontrados.`);
+    return;
+  }
+}
+
+export async function rodarCiclo(origem: "agendador" | "manual") {
+  const id = Math.random().toString(36).slice(2);
+  const inicio = Date.now();
+  const st = await estadoServidor();
+  st.erros = st.erros || {};
+  if (origem === "agendador") st.agendador = { ultimaChamada: inicio };
+  const cfg = await cfgMinerador();
+  if (origem === "agendador" && (!cfg.ligado || cfg.pausado)) { await grava("minerador_srv", st); return { ok: true, rodou: false, motivo: cfg.ligado ? "pausado" : "desligado" }; }
+  if (!(await pegaTrava(id, ORCAMENTO_MS + 20_000))) { await grava("minerador_srv", st); return { ok: true, rodou: false, motivo: "outro ciclo em andamento" }; }
+  let feitas = 0;
+  try {
+    let token: string | null = null;
+    try { token = await tokenML(); st.erros.ml_api = null; } catch (e) { st.erros.ml_api = { quando: Date.now(), msg: (e as Error).message }; }
+    const fq = (await ler("minerador_fila")) || { itens: [] };
+    let fila: R[] = fq.itens || [];
+    if (!fila.length) fila = await encheFila(st, cfg, token);
+    while (fila.length && feitas < cfg.maxPorCiclo && Date.now() - inicio < ORCAMENTO_MS - 12_000) {
+      const f = fila.shift()!;
+      try { await tarefa(f, st, cfg, token); feitas++; }
+      catch (e) {
+        const msg = (e as Error).message; f.tent = (f.tent || 0) + 1;
+        st.erros[f.t === "descobrir" ? "ml_api" : "ml_avaliacoes"] = { quando: Date.now(), msg };
+        anota(st, `Erro (${f.t}, tentativa ${f.tent}): ${msg.slice(0, 90)}`);
+        if (f.tent < 3) fila.push(f); else soma(st, "descartados");
+        if (/verifica|403|429/.test(msg)) break; // fonte pediu calma: para este ciclo
+      }
+    }
+    await grava("minerador_fila", { itens: fila, atualizado: Date.now() });
+    st.filaTamanho = fila.length;
+    st.ultimoCiclo = { inicio, fim: Date.now(), duracaoSeg: Math.round((Date.now() - inicio) / 1000), tarefas: feitas, origem };
+    soma(st, "ciclos");
+    if (origem === "agendador" && Date.now() - (st.fontesTestadas || 0) > 6 * 3600e3) { st.fontes = await testarFontes(); st.fontesTestadas = Date.now(); }
+    await grava("minerador_srv", st);
+    await db().from("coletas").insert({ origem: "minerador-ciclo", resultado: { origem, inicio: new Date(inicio).toISOString(), duracaoSeg: st.ultimoCiclo.duracaoSeg, tarefas: feitas, fila: fila.length } });
+    return { ok: true, rodou: true, tarefas: feitas, fila: fila.length, duracaoSeg: st.ultimoCiclo.duracaoSeg };
+  } finally { await soltaTrava(id); }
+}
+
+export async function testarFontesAgora() {
+  const st = await estadoServidor();
+  st.fontes = await testarFontes(); st.fontesTestadas = Date.now();
+  await grava("minerador_srv", st);
+  return st.fontes;
+}
+export { grava as gravaConfig };

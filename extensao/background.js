@@ -91,7 +91,7 @@ const MINER_CTX = { API, ocupado: () => !!ocupado, setTrabalho: (k) => { minerAt
 async function confereMinerador() {
   if (self.RCK_MINER.rodando()) return;
   const r = await API.minerador();
-  if (r.ok && r.dados.cfg && r.dados.cfg.ligado) self.RCK_MINER.rodar(MINER_CTX);
+  if (r.ok && r.dados.cfg && r.dados.cfg.chrome) self.RCK_MINER.rodar(MINER_CTX);
 }
 
 chrome.alarms.onAlarm.addListener(async (a) => {
@@ -124,7 +124,7 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
   if (m.tipo === "minerador") {
     (async () => {
       if (m.acao === "ligar" || m.acao === "desligar") {
-        const r = await API.mineradorCfg({ ligado: m.acao === "ligar" });
+        const r = await API.mineradorCfg({ chrome: m.acao === "ligar" });
         if (!r.ok) return responder(r);
         if (m.acao === "ligar") self.RCK_MINER.rodar(MINER_CTX); else self.RCK_MINER.parar();
       }

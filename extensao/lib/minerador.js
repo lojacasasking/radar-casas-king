@@ -212,7 +212,7 @@
           const r = await ctx.API.minerador();
           if (r.ok) { cfg = { ...PADRAO, ...(r.dados.cfg || {}) }; ultimaCfg = Date.now(); }
           else if (!cfg) { await dorme(30000); continue; }
-          if (!cfg.ligado) break;
+          if (!cfg.chrome) break; // ajudante do Chrome: ligado separado do minerador do servidor
         }
         if (ctx.ocupado()) { await dorme(5000); continue; } // análises pedidas por você têm prioridade
         const st = await carrega();
