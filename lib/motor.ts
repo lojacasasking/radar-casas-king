@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { idsDe } from "@/lib/produto";
 
 type R = Record<string, any>;
 let libs: { AN: R; MIN: R; MARKETPLACES: R[] } | null = null;
@@ -68,9 +69,9 @@ export async function avaliacoesServidor(itemId: string, limitePag = 20) {
 // Reavalia um produto já conhecido (relatório): histórico, vendas por dia, dores e tendência a partir das avaliações de hoje.
 export async function reavaliar(d: R) {
   const { AN, MIN } = motorLibs();
-  const itemId = d.anuncio?.itemId || (String(d.url || "").match(/MLB-?(\d{6,})/) ? "MLB" + String(d.url).match(/MLB-?(\d{6,})/)![1] : null);
+  const itemId = d.anuncio?.itemId || idsDe(String(d.url || "")).anuncio || null;
   if (!itemId) return { ok: false, motivo: "relatório sem código do anúncio" };
-  const total = d.anuncio?.vendidosArredondado || AN.faixaVendidos(d.anuncio?.vendidos);
+  const total = d.anuncio?.vendidosArredondado || AN.faixaVendidos(d.anuncio?.vendidos) || (typeof d.historico?.vendidos === "number" ? d.historico.vendidos : AN.faixaVendidos(d.historico?.vendidos)) || null;
   const hist = await avaliacoesServidor(itemId);
   if (!hist.paginas || (hist.erro && !hist.lista.length)) return { ok: false, motivo: hist.erro || "sem avaliações" };
   const agora = Date.now();

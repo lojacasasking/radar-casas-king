@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { tokenML, getML } from "@/lib/ml";
 import { calcNota } from "@/lib/nota";
 import { reavaliar, testarFontes } from "@/lib/motor";
+import { idsDe } from "@/lib/produto";
 
 type R = Record<string, any>;
 const ORCAMENTO_MS = 45_000;
@@ -45,8 +46,8 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   if (token && cfg.marketplaces.includes("ml")) for (const c of cfg.categorias) fila.push({ t: "descobrir", cat: c, dep: 0 });
   else st.aguardandoAPI = true;
   // reavaliar os produtos já conhecidos mais antigos (máx. 30 por volta)
-  const { data } = await db().from("relatorios").select("id, atualizado, dados->anuncio").order("atualizado", { ascending: true }).limit(200);
-  const velhos = (data || []).filter((r: R) => r.anuncio?.itemId && Date.now() - Date.parse(r.atualizado) > 20 * 3600e3).slice(0, 30);
+  const { data } = await db().from("relatorios").select("id, atualizado, anuncio:dados->anuncio, url:dados->url").order("atualizado", { ascending: true }).limit(300);
+  const velhos = (data || []).filter((r: R) => (r.anuncio?.itemId || idsDe(String(r.url || "")).anuncio) && Date.now() - Date.parse(r.atualizado) > 20 * 3600e3).slice(0, 30);
   for (const r of velhos) fila.push({ t: "reavaliar", id: r.id });
   st.volta = (st.volta || 0) + 1;
   anota(st, `Volta ${st.volta}: ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
