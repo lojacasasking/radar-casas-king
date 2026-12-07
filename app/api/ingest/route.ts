@@ -6,7 +6,22 @@ import { bearerOk } from "@/lib/auth";
 // Authorization: Bearer <INGEST_TOKEN>
 // { tipo: "relatorio", id, dados }  |  { tipo: "monitor", dia: "2026-12-06", rotulo, rows }
 // { tipo: "pedido", id, status }    |  GET -> pedidos "na fila"
+// CORS só para a página do Mercado Livre aberta no navegador do Claude enviar a lista caçada (o token continua obrigatório)
+const ORIGEM_ML = "https://www.mercadolivre.com.br";
+function cors(req: Request, r: NextResponse) {
+  if (req.headers.get("origin") === ORIGEM_ML) { r.headers.set("access-control-allow-origin", ORIGEM_ML); r.headers.set("vary", "origin"); }
+  return r;
+}
+export async function OPTIONS(req: Request) {
+  const r = new NextResponse(null, { status: 204 });
+  if (req.headers.get("origin") === ORIGEM_ML) { r.headers.set("access-control-allow-origin", ORIGEM_ML); r.headers.set("access-control-allow-methods", "POST"); r.headers.set("access-control-allow-headers", "authorization, content-type"); r.headers.set("access-control-max-age", "600"); }
+  return r;
+}
+
 export async function POST(req: Request) {
+  return cors(req, await postInterno(req));
+}
+async function postInterno(req: Request) {
   if (!bearerOk(req, process.env.INGEST_TOKEN)) return NextResponse.json({ erro: "token inválido" }, { status: 401 });
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== "object") return NextResponse.json({ erro: "json inválido" }, { status: 400 });
