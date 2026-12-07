@@ -90,9 +90,10 @@
       el.addEventListener("click", (e) => { const b = e.target.closest("button[data-ed]"); if (!b) return; const row = $(`tr[data-row="${b.dataset.ed}"] .edit`, el); if (row) row.hidden = !row.hidden; });
     }
     const sel = $("#lpRel");
-    const cur = sel.value;
+    const cur = window.__lucroRel || sel.value;
     sel.innerHTML = `<option value="">Digitar valores à mão</option>` + reports.map((r) => `<option value="${esc(r.id)}">${esc(r.titulo)}</option>`).join("");
     sel.value = cur;
+    if (window.__lucroRel) { window.__lucroRel = null; estado.relId = cur; aplicaRelatorio(reports); return; }
     desenhaLucro();
   }
   let precoFonte = {};
@@ -216,11 +217,11 @@ ${ruins.length ? `<p style="margin:6px 0 0"><b>Menos adequados agora (prejuízo)
 
   /* ---------------- roteiro ---------------- */
   const ROT = [
-    ["Pronto", "Produtos analisados com nota, confiança e ficha; monitor diário de 400 produtos; pedido de análise por link; calculadora; lucro por marketplace com 3 cenários; onde vender; marketplaces e integrações; pesos da nota; glossário."],
-    ["Etapa 3", "Ficha completa com preço por canal e origem de cada dado; funil de decisão (descoberto → em investigação → aguardando cotação → aprovado → compra-teste → descartar); exportar Excel/CSV."],
-    ["Etapa 4", "Scanner de catálogos de fornecedores (XLSX, CSV, depois PDF) com revisão; cotações com custo total; fornecedores de MS primeiro."],
-    ["Etapa 5", "API do Mercado Livre (tendências, comissão exata, visitas); histórico de preços e alertas; pesquisa multicanal com correspondência de produtos; Assistente Radar."],
-    ["Etapa 6", "Compra-teste, kits, frete, calculadora de marketing, ponto de equilíbrio, primeiras vendas."],
+    ["Pronto", "Produtos analisados com nota, confiança e ficha; funil de decisão com histórico; monitor diário de 400 produtos; pedido de análise por link; lucro por marketplace com 3 cenários e onde vender; marketplaces e integrações; scanner de catálogos (Excel e CSV); exportar para Excel; pesos da nota; glossário."],
+    ["Próximo", "Scanner lendo PDF e foto de tabela; ficha com preço lido em cada canal e origem de cada dado; comparar produtos lado a lado."],
+    ["Depois da API do ML (~16/12)", "Tendências de busca, comissão exata por categoria, visitas; coleta automática no servidor."],
+    ["Em seguida", "Histórico de preços e alertas; pesquisa multicanal com correspondência de produtos (EAN, marca, modelo); fornecedores de MS; Assistente Radar."],
+    ["Execução", "Compra-teste, kits, frete, calculadora de marketing, ponto de equilíbrio, primeiras vendas."],
   ];
   function renderRoteiro() {
     const el = $("#vRoteiro"); if (el.dataset.ok) return; el.dataset.ok = 1;

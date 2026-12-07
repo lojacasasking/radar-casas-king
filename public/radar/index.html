@@ -95,6 +95,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <details open><summary>Painel principal</summary><a href="#ranking">Produtos analisados</a></details>
 <details open><summary>Inteligência multimarketplace</summary><a href="#lucro">Lucro por marketplace e onde vender</a><a href="#marketplaces">Marketplaces e integrações</a></details>
 <details open><summary>Radar de produtos</summary><a href="#monitor">Monitor diário</a></details>
+<details open><summary>Decisão de compra</summary><a href="#funil">Funil de decisão</a></details>
+<details open><summary>Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
 <details open><summary>Finanças</summary><a href="#calc">Calculadora rápida (ML)</a></details>
 <details open><summary>Sistema</summary><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
 </aside><div>
@@ -108,7 +110,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <div class="legend" aria-label="Faixas da nota"><span class="fx f3">75–100 grande potencial</span><span class="fx f2">60–74 para analisar</span><span class="fx f1">40–59 razoável</span><span class="fx f0">0–39 ruim</span></div>
 <div class="card"><form class="novo" id="f"><input id="url" type="url" placeholder="Cole o link de um produto do Mercado Livre, Shopee ou Magalu" required aria-label="Link do produto"><button>Pedir análise</button></form>
 <div id="msg" class="mut" role="status"></div><div class="chips" id="queue"></div></div>
-<div class="grid" id="grid"><div class="empty">Carregando…</div></div>
+<div class="toolbar" style="justify-content:flex-end"><button class="sec" id="expRank">Exportar para Excel (CSV)</button></div><div class="grid" id="grid"><div class="empty">Carregando…</div></div>
 </section>
 
 <section data-view="detalhe" hidden><div id="det"></div></section>
@@ -116,7 +118,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <section data-view="monitor" hidden>
 <h2>Monitor diário</h2>
 <p class="mut" id="monmeta"></p>
-<div class="toolbar"><input id="q" placeholder="Buscar produto ou categoria" aria-label="Buscar"><select id="ord" aria-label="Ordenar"><option value="v">Mais venda por dia</option><option value="a">Mais avaliações</option><option value="m">Maior margem possível</option><option value="p">Menor preço</option></select></div>
+<div class="toolbar"><input id="q" placeholder="Buscar produto ou categoria" aria-label="Buscar"><select id="ord" aria-label="Ordenar"><option value="v">Mais venda por dia</option><option value="a">Mais avaliações</option><option value="m">Maior margem possível</option><option value="p">Menor preço</option></select><button class="sec" id="expMon">Exportar para Excel (CSV)</button></div>
 <div class="card scroll"><table class="stack" id="mon"><thead><tr><th>Produto</th><th class="n">Preço</th><th class="n">Vendidos</th><th class="n">Venda/dia</th><th class="n">Pagar no máx.</th></tr></thead><tbody></tbody></table></div>
 <p class="mut" id="moncount"></p>
 </section>
@@ -145,10 +147,12 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <section data-view="config" hidden><div id="vConfig"></div></section>
 <section data-view="glossario" hidden><div id="vGlossario"></div></section>
 <section data-view="roteiro" hidden><div id="vRoteiro"></div></section>
+<section data-view="funil" hidden><div id="vFunil"></div></section>
+<section data-view="scanner" hidden><div id="vScanner"></div></section>
 <p class="mut" style="margin-top:30px"><span class="tag c">confirmado</span> lido na página · <span class="tag e">estimado</span> cálculo ou suposição · <span class="tag n">sem acesso</span> canal bloqueado</p>
 </main></div></div>
 
-<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script>
+<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script><script src="/radar/decisao.js"></script>
 <script>{
 const $=s=>document.querySelector(s);const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -199,11 +203,11 @@ function calcNota(r){
  return {nota,confianca,partes};
 }
 const faixa=(n,cf)=>cf!=null&&cf<60?{c:'fp',t:'preliminar',col:'var(--mut)'}:n>=75?{c:'f3',t:'grande potencial',col:'var(--r3)'}:n>=60?{c:'f2',t:'para analisar',col:'var(--r2)'}:n>=40?{c:'f1',t:'razoável',col:'var(--r1)'}:{c:'f0',t:'ruim',col:'var(--r0)'};
-Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag});
+Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag,dados:()=>({reports,mon})});
 
 /* ---------- navegação ---------- */
-const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Marketplaces e integrações',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',detalhe:'Ficha do produto'};
-function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);scrollTo(0,0)}
+const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Marketplaces e integrações',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
+function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);scrollTo(0,0)}
 $('#btnMenu').onclick=()=>document.body.classList.toggle('menu-aberto');
 function setModo(av){document.body.classList.toggle('avancado',av);$('#mSimples').setAttribute('aria-pressed',!av);$('#mAvancado').setAttribute('aria-pressed',av);localStorage.setItem('radarModo',av?'a':'s')}
 $('#mSimples').onclick=()=>setModo(false);$('#mAvancado').onclick=()=>setModo(true);setModo(localStorage.getItem('radarModo')==='a');
@@ -218,6 +222,7 @@ function renderGrid(){
  <p>${esc(String(r.veredito||'').split(/(?<=\.)\s/)[0])}</p>
  <div class="mini"><div><span>Preço líder</span><b>${brl(r.preco)}</b></div><div><span>Vendas/mês</span><b>${vendasMes(r)?num(Math.round(vendasMes(r))):'—'}</b></div><div><span>Pagar no máx.</span><b>${brl(r.custoMax)}</b></div><div><span>Anúncios</span><b>${esc(r.anuncios??'—')}</b></div></div></button>`}).join(''):'<div class="empty">Nenhum produto analisado ainda. Cole um link acima.</div>';
  document.querySelectorAll('.pc').forEach(b=>b.onclick=()=>{location.hash='p/'+b.dataset.id});
+ if(window.RadarDecisao)RadarDecisao.cards(reports);
 }
 
 const kfmt=v=>v>=1e6?(v/1e6).toFixed(1).replace('.',',')+' mi':v>=1e3?(v/1e3).toFixed(v>=1e4?0:1).replace('.',',')+' mil':String(Math.round(v));
@@ -258,6 +263,7 @@ function renderDet(r){
  ${sec('Onde comprar',fo?`<div class="scroll"><table class="stack"><thead><tr><th>Fornecedor</th><th>Tipo</th><th>Local</th><th>O que se sabe</th><th>Status</th></tr></thead><tbody>${fo}</tbody></table></div>`:'<p class="mut">Ainda sem fornecedor.</p>')}
  ${sec('Ideias de variação (subnichos)',sn?`<div class="scroll"><table class="stack"><thead><tr><th>Ideia</th><th class="n">0–100</th><th>Por quê</th></tr></thead><tbody>${sn}</tbody></table></div>`:'')}
  ${sec('Quem compra',r.persona&&r.persona.length?`<ul class="l">${li(r.persona)}</ul>`:'')}`;
+ if(window.RadarDecisao)RadarDecisao.ficha(r,s);
 }
 
 /* ---------- monitor ---------- */
