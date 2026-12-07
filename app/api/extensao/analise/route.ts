@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { idsDe, urlSegura } from "@/lib/produto";
-import { achaRelatorio } from "@/lib/extensao";
-import { calcNota } from "@/lib/nota";
+import { montaRelatorio, gravaRelatorio } from "@/lib/salvar";
 export const dynamic = "force-dynamic";
-
-// Campos que a análise rápida (coletada pela extensão) pode gravar. Textos feitos por pessoa/IA (persona, fornecedores, subnichos…) são preservados.
-const NUMERICOS = ["titulo", "preco", "vendasDiarias", "anuncios", "vendaDia", "historico", "precos", "top10", "ads", "custoMax", "custoMaxBase", "marketplaces", "riscos", "analiseRapida", "anuncio"];
 
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -17,22 +13,10 @@ export async function POST(req: Request) {
   const ids = idsDe(u.href);
   if (ids.mp !== "ml" || !ids.chave) return NextResponse.json({ erro: "link sem código do anúncio" }, { status: 400 });
   try {
-    const d = db();
-    const existente = await achaRelatorio(ids);
-    const novo: Record<string, unknown> = {};
-    for (const k of NUMERICOS) if (b.dados[k] !== undefined) novo[k] = b.dados[k];
-    const hoje = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Campo_Grande" });
-    const base = (existente?.dados || {}) as Record<string, any>;
-    const dados: Record<string, any> = { persona: [], subnichos: [], fornecedores: [], ...base, ...novo, url: base.url || u.href, data: hoje };
-    // parecer automático só quando não há um escrito por pessoa/IA
-    if (!base.veredito || base.vereditoAutomatico) { dados.veredito = typeof b.dados.veredito === "string" ? b.dados.veredito.slice(0, 1200) : base.veredito ?? null; dados.vereditoAutomatico = true; }
-    const n = calcNota(dados); dados.nota = n.nota; dados.notaConfianca = n.confianca;
-    delete dados.notaFatores; delete dados.notaPartes; // a nota passa a vir dos dados medidos
-    const id = existente?.id || "ml-" + (ids.anuncio || ids.up || ids.produto);
-    const { error } = await d.from("relatorios").upsert({ id, data: hoje, dados, atualizado: new Date().toISOString() });
-    if (error) throw new Error(error.message);
-    if (b.pedido) await d.from("pedidos").update({ status: "pronto" }).eq("id", Number(b.pedido));
-    return NextResponse.json({ ok: true, relatorio: id, link: "/#p/" + encodeURIComponent(id), nota: n.nota, confianca: n.confianca });
+    const m = await montaRelatorio(ids, u.href, b.dados);
+    await gravaRelatorio(m.id, m.hoje, m.dados);
+    if (b.pedido) await db().from("pedidos").update({ status: "pronto" }).eq("id", Number(b.pedido));
+    return NextResponse.json({ ok: true, relatorio: m.id, link: "/#p/" + encodeURIComponent(m.id), nota: m.nota, confianca: m.confianca });
   } catch (e) {
     return NextResponse.json({ erro: "O banco do Radar não respondeu: " + (e as Error).message }, { status: 502 });
   }

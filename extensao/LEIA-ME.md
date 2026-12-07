@@ -41,3 +41,7 @@ Sem acesso a outros sites, sem histórico de navegação, sem senhas.
 
 ## Regras de dados
 Cada número tem rótulo: REAL CONFIRMADO, OBSERVADO, ESTIMADO, SIMULADO ou INDISPONÍVEL. Vendas diárias de concorrentes não são públicas: só aparecem como estimativa com método, ou "não disponíveis". Histórico começa na primeira leitura; nada é preenchido para trás.
+
+
+## Minerador (v0.4)
+Liga no site (menu Radar de produtos › Minerador) ou no ícone RK. Com o Chrome aberto, percorre os Mais vendidos do Mercado Livre por categoria e subcategoria, filtra (preço, vendas, lojas oficiais, palavras excluídas), analisa cada candidato a fundo e envia ao Radar. Os que passam da nota mínima (76) aparecem como "ouro" com porquê, dores dos compradores, tendência 30/60/90 dias (estimada), subnichos medidos e links de fornecedores. Pausas curtas entre páginas; se o ML pedir calma, espera 5 min; volta completa sem nada novo espera 30 min.

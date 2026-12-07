@@ -27,6 +27,10 @@
     fila: () => req("/api/extensao/fila", { timeout: 10000 }),
     progresso: (pedido, status, reivindicar) => req("/api/extensao/progresso", { method: "POST", body: { pedido, status, reivindicar: !!reivindicar } }),
     analise: (url, pedido, dados) => req("/api/extensao/analise", { method: "POST", body: { url, pedido: pedido || null, dados }, timeout: 30000 }),
+    minerador: () => req("/api/minerador?parte=cfg", { timeout: 15000 }),
+    mineradorCfg: (valor) => req("/api/minerador", { method: "POST", body: { tipo: "cfg", valor } }),
+    mineradorStatus: (valor) => req("/api/minerador", { method: "POST", body: { tipo: "status", valor }, timeout: 15000 }),
+    mineradorResultado: (url, dados, extra) => req("/api/minerador", { method: "POST", body: { tipo: "resultado", url, dados, extra }, timeout: 30000 }),
     async abrir(caminho) { chrome.tabs.create({ url: (await base()) + (caminho || "/") }); },
   };
   g.RCK_API = API;

@@ -110,7 +110,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <div class="brand"><div class="logo">CK</div><b>Radar Casas King</b></div>
 <details open><summary>Painel principal</summary><a href="#ranking">Produtos analisados</a></details>
 <details open><summary>Inteligência multimarketplace</summary><a href="#lucro">Lucro por marketplace e onde vender</a></details>
-<details open><summary>Radar de produtos</summary><a href="#monitor">Monitor diário</a></details>
+<details open><summary>Radar de produtos</summary><a href="#minerador">Minerador (roda sozinho)</a><a href="#monitor">Monitor diário</a></details>
 <details open><summary>Decisão de compra</summary><a href="#funil">Funil de decisão</a></details>
 <details open><summary>Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
 <details open><summary>Finanças</summary><a href="#calc">Calculadora rápida (ML)</a></details>
@@ -161,6 +161,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <section data-view="lucro" hidden><div id="vLucro"></div></section>
 <section data-view="marketplaces" hidden><div id="vMarketplaces"></div></section>
 <section data-view="extensao" hidden><div id="vExtensao"></div></section>
+<section data-view="minerador" hidden><div id="vMinerador"></div></section>
 <section data-view="config" hidden><div id="vConfig"></div></section>
 <section data-view="glossario" hidden><div id="vGlossario"></div></section>
 <section data-view="roteiro" hidden><div id="vRoteiro"></div></section>
@@ -169,7 +170,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <p class="mut" style="margin-top:30px"><span class="tag c">confirmado</span> lido na página · <span class="tag e">estimado</span> cálculo ou suposição · <span class="tag n">sem acesso</span> canal bloqueado</p>
 </main></div></div>
 
-<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script><script src="/radar/decisao.js"></script>
+<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script><script src="/radar/decisao.js"></script><script src="/radar/minerador.js"></script>
 <script>{
 const $=s=>document.querySelector(s);const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -223,8 +224,8 @@ const faixa=(n,cf)=>cf!=null&&cf<60?{c:'fp',t:'preliminar',col:'var(--mut)'}:n>=
 Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag,dados:()=>({reports,mon})});
 
 /* ---------- navegação ---------- */
-const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',extensao:'Extensão do Chrome',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
-function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);scrollTo(0,0)}
+const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',extensao:'Extensão do Chrome',minerador:'Minerador de produtos',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
+function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);if(v==='minerador'&&window.RadarMinerador)RadarMinerador.render();scrollTo(0,0)}
 $('#btnMenu').onclick=()=>document.body.classList.toggle('menu-aberto');
 function setModo(av){document.body.classList.toggle('avancado',av);$('#mSimples').setAttribute('aria-pressed',!av);$('#mAvancado').setAttribute('aria-pressed',av);localStorage.setItem('radarModo',av?'a':'s')}
 $('#mSimples').onclick=()=>setModo(false);$('#mAvancado').onclick=()=>setModo(true);setModo(localStorage.getItem('radarModo')==='a');

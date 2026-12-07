@@ -22,6 +22,20 @@
     const sa = $("#pSair"); if (sa) sa.onclick = async () => { await API.sair(); sessao(); };
   }
   sessao();
+  // minerador
+  async function miner(acao) {
+    const r = await chrome.runtime.sendMessage({ tipo: "minerador", acao: acao || "status" });
+    if (!r || !r.ok) { $("#pMiner").innerHTML = `<h3>Minerador</h3><p class="peq" style="color:#b3261e">${esc((r && r.erro) || "sem resposta")}</p>`; return; }
+    const d = r.dados, ag = d.agora;
+    $("#pMiner").innerHTML = `<h3>Minerador ${d.rodando ? '<span style="color:#1f6f43">● minerando</span>' : '<span class="mut">● parado</span>'}</h3>
+<div class="peq">${d.categorias || 0} categorias · ${d.analisados || 0} analisados · <b>${d.aprovados || 0} ouro</b> · ${d.candidatos || 0} na fila</div>
+${ag ? `<div class="peq mut">Agora: ${esc(String(ag.titulo || "").slice(0, 60))} — ${esc(ag.texto)}</div>` : d.ultimo ? `<div class="peq mut">${esc(d.ultimo.texto)}</div>` : ""}
+<div class="row" style="margin-top:6px"><button id="pMinerBtn" class="${d.rodando ? "sec" : ""}">${d.rodando ? "Parar" : "Ligar"}</button><button class="sec" id="pMinerVer">Ver resultados</button></div>
+<p class="peq mut">Deixe o Chrome aberto e o computador sem hibernar.</p>`;
+    $("#pMinerBtn").onclick = () => miner(d.rodando ? "desligar" : "ligar");
+    $("#pMinerVer").onclick = () => API.abrir("/#minerador");
+  }
+  miner();
   const o = await chrome.storage.local.get(["recentes", "radarBase"]);
   const rec = o.recentes || [];
   const nomes = { pronto: "análise disponível", na_fila: "em processamento", recebido: "recebido" };

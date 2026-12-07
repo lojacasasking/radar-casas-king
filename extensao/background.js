@@ -1,7 +1,7 @@
 /* RADAR CASAS KING — service worker: envia ao Radar, faz a análise completa (minutos) e processa a fila do site
    enquanto o Chrome estiver aberto. Uma análise por vez. */
 self.window = self; // lib/marketplaces.js grava em window.MARKETPLACES
-importScripts("lib/adapters.js", "lib/api.js", "lib/analise.js", "lib/marketplaces.js", "lib/coleta.js");
+importScripts("lib/adapters.js", "lib/api.js", "lib/analise.js", "lib/marketplaces.js", "lib/coleta.js", "lib/minerador.js");
 const { idsDe, linkSuportado } = self.RCK_ADAPT;
 const API = self.RCK_API;
 const emAndamento = new Set(); // proteção contra cliques repetidos
@@ -84,7 +84,18 @@ async function enviar(url, obs, tabId) {
 }
 
 /* ---------- fila do site: links colados no Radar são analisados aqui, em minutos ---------- */
+/* ---------- Minerador: roda sozinho enquanto estiver ligado (no site ou aqui) ---------- */
+let minerAtual = null;
+const MINER_CTX = { API, ocupado: () => !!ocupado, setTrabalho: (k) => { minerAtual = k; },
+  progresso: (k, n, t) => chrome.storage.session.set({ minerAgora: { id: k.id, titulo: k.titulo, etapa: n, texto: t, quando: Date.now() } }).catch(() => {}) };
+async function confereMinerador() {
+  if (self.RCK_MINER.rodando()) return;
+  const r = await API.minerador();
+  if (r.ok && r.dados.cfg && r.dados.cfg.ligado) self.RCK_MINER.rodar(MINER_CTX);
+}
+
 chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name === "fila") confereMinerador().catch(() => {});
   if (a.name !== "fila" || ocupado) return;
   const { filaAuto } = await chrome.storage.local.get("filaAuto");
   if (filaAuto === false) return;
@@ -110,6 +121,20 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
   }
   if (m.tipo === "enviar") { enviar(m.url, m.obs, tabId).then(responder); return true; }
   if (m.tipo === "reanalisar") { analisarCompleto(m.url, null, tabId).then(responder); return true; }
+  if (m.tipo === "minerador") {
+    (async () => {
+      if (m.acao === "ligar" || m.acao === "desligar") {
+        const r = await API.mineradorCfg({ ligado: m.acao === "ligar" });
+        if (!r.ok) return responder(r);
+        if (m.acao === "ligar") self.RCK_MINER.rodar(MINER_CTX); else self.RCK_MINER.parar();
+      }
+      if (m.acao === "zerar") await self.RCK_MINER.zerar();
+      const s = await self.RCK_MINER.carrega();
+      const ag = (await chrome.storage.session.get("minerAgora")).minerAgora;
+      responder({ ok: true, dados: { ...self.RCK_MINER.resumo(s), rodando: self.RCK_MINER.rodando(), agora: minerAtual ? ag : null } });
+    })();
+    return true;
+  }
   if (m.tipo === "abrirRadar") { API.abrir(m.caminho); return false; }
   return false;
 });

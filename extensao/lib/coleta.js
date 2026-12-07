@@ -88,7 +88,7 @@
       for (let p = 0; p < maxPag; p++) {
         let j; try { j = JSON.parse(await texto(base + (r ? "&rating=" + r : "") + "&offset=" + p * 15, 15000)); } catch (e) { break; }
         const rv = j.reviews || []; paginas++;
-        for (const x of rv) { const e = x.actions && x.actions[0] && x.actions[0].track && x.actions[0].track.event_data && x.actions[0].track.event_data.review; if (e) { vistos[e.review_id] = { d: e.created_date.slice(0, 10), r: e.rate }; if (!r) recentes.push(e.created_date); } }
+        for (const x of rv) { const e = x.actions && x.actions[0] && x.actions[0].track && x.actions[0].track.event_data && x.actions[0].track.event_data.review; if (e) { const tx = x.comment && x.comment.content && x.comment.content.text; vistos[e.review_id] = { d: e.created_date.slice(0, 10), r: e.rate, t: tx ? String(tx).slice(0, 400) : null }; if (!r) recentes.push(e.created_date); } }
         if (rv.length < 15) { if (!r) completo = true; break; }
         if (progresso && paginas % 5 === 0) progresso(paginas);
         await dorme(PAUSA);
@@ -97,7 +97,10 @@
     // notas 1–3 são poucas e alcançam meses antigos: dão o formato da curva com poucas páginas
     // todas as notas, das mais novas para as mais antigas (o ML entrega ~300): vendas por dia dos últimos meses
     await Promise.all([filtro(0, 30), filtro(1, 40), filtro(2, 40), filtro(3, 40)]);
-    return { lista: Object.values(vistos), recentes, completo, paginas };
+    const todos = Object.values(vistos);
+    // textos dos compradores (sem nome): usados para achar as dores (notas 1–3) e os motivos de compra (nota 5)
+    const textos = { neg: todos.filter((v) => v.t && v.r <= 3).slice(0, 120).map((v) => ({ t: v.t, r: v.r, d: v.d })), pos: todos.filter((v) => v.t && v.r === 5).slice(0, 80).map((v) => ({ t: v.t, r: v.r, d: v.d })) };
+    return { lista: todos.map((v) => ({ d: v.d, r: v.r })), recentes, completo, paginas, textos };
   }
 
   /* ---------- 4. montar o relatório ---------- */
@@ -145,9 +148,10 @@
     if (anuncio.itemId) hist = await passo(3, "lendo o histórico de vendas", () => avaliacoes(anuncio.itemId, (p) => aviso(3, `lendo o histórico de vendas (${p} páginas)`)));
     aviso(4, "calculando e salvando");
     const dados = montar(anuncio, busca, hist, Date.now());
+    if (hist.textos) Object.defineProperty(dados, "_textos", { value: hist.textos, enumerable: false }); // não vai para o servidor
     dados.analiseRapida = { versao: 3, quando: new Date().toISOString(), duracaoSeg: Math.round((Date.now() - t0) / 1000), etapas, paginasAvaliacoes: hist.paginas, termoBusca: termo, erroBusca, metodo: "Coletado pela extensão RADAR CASAS KING a partir das páginas públicas do Mercado Livre" };
     return dados;
   }
 
-  g.RCK_COLETA = { analisar, lerAnuncioHtml, lerBuscaHtml, resumoBusca, termoBusca, montar };
+  g.RCK_COLETA = { analisar, texto, lerAnuncioHtml, lerBuscaHtml, resumoBusca, termoBusca, montar };
 })(typeof self !== "undefined" ? self : globalThis);
