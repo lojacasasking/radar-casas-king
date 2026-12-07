@@ -47,8 +47,10 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   else st.aguardandoAPI = true;
   // reavaliar os produtos já conhecidos mais antigos (máx. 30 por volta)
   const { data } = await db().from("relatorios").select("id, atualizado, anuncio:dados->anuncio, url:dados->url").order("atualizado", { ascending: true }).limit(300);
-  const velhos = (data || []).filter((r: R) => (r.anuncio?.itemId || idsDe(String(r.url || "")).anuncio) && Date.now() - Date.parse(r.atualizado) > 20 * 3600e3).slice(0, 30);
+  const velhos = (data || []).filter((r: R) => (r.anuncio?.itemId || idsDe(String(r.url || "")).anuncio) && Date.now() - Date.parse(r.atualizado) > 8 * 3600e3).slice(0, 30);
   for (const r of velhos) fila.push({ t: "reavaliar", id: r.id });
+  if (!fila.length && Date.now() - (st.ultimaVoltaVazia || 0) < 3600e3) return fila; // nada a fazer: não repete o aviso
+  if (!fila.length) st.ultimaVoltaVazia = Date.now();
   st.volta = (st.volta || 0) + 1;
   anota(st, `Volta ${st.volta}: ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
   return fila;
