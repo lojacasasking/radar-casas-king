@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Radar Casas King</title>
+<link rel="icon" href="/radar/logo-64.png" type="image/png"><link rel="apple-touch-icon" href="/radar/logo-128.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#f6f3ec;--panel:#fff;--ink:#141b2d;--mut:#5b6275;--navy:#1b2a4a;--gold:#c9a227;--line:#e3ddd0;--ok:#1f6f43;--est:#9a5b00;--bad:#b3261e;
@@ -27,7 +28,8 @@ input,select{font:16px Archivo,sans-serif;padding:10px 12px;border:1px solid var
 .app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
 aside#side{background:var(--navy);color:#e8ebf2;position:sticky;top:0;height:100vh;overflow-y:auto;padding:14px 10px 30px}
 aside .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 14px;border-bottom:1px solid #2e3d62;margin-bottom:10px}
-aside .brand b{font-size:17px;color:#fff}
+aside .brand b{font-size:17px;color:#fff;line-height:1.15}
+aside nav.menu-grupos>a{display:block;font-weight:700;margin:2px 0 8px}
 aside details{margin:2px 0}aside summary{list-style:none;cursor:pointer;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9fb0d0;padding:10px 8px 4px;font-weight:700}
 aside summary::-webkit-details-marker{display:none}
 aside a{display:block;color:#e8ebf2;text-decoration:none;padding:8px 10px;border-radius:8px;font-size:15px}
@@ -107,14 +109,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 #lpCen button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){const t=c.closest('table');if(!t||!t.tHead)continue;let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const h=t.tHead.rows[0].cells[i];c.dataset.l=h?h.textContent:''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <div class="app"><aside id="side" aria-label="Menu">
-<div class="brand"><div class="logo">CK</div><b>Radar Casas King</b></div>
-<details open><summary>Painel principal</summary><a href="#ranking">Produtos analisados</a></details>
-<details open><summary>Inteligência multimarketplace</summary><a href="#lucro">Lucro por marketplace e onde vender</a></details>
-<details open><summary>Radar de produtos</summary><a href="#minerador">Minerador (roda sozinho)</a><a href="#monitor">Monitor diário</a></details>
-<details open><summary>Decisão de compra</summary><a href="#funil">Funil de decisão</a></details>
-<details open><summary>Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
-<details open><summary>Finanças</summary><a href="#calc">Calculadora rápida (ML)</a></details>
-<details open><summary>Sistema</summary><a href="#marketplaces">Integrações › Marketplaces</a><a href="#extensao">Extensão do Chrome</a><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
+<div class="brand"><img src="/radar/logo-128.png" alt="Casas King" width="52" height="52" style="border-radius:50%"><b>Radar<br><span style="color:var(--gold)">Casas King</span></b></div>
+<nav class="menu-grupos">
+<a href="#ranking">🏠 Início · Produtos analisados</a>
+<details open><summary>⛏️ Garimpar</summary><a href="#minerador">Minerador (roda sozinho)</a><a href="#monitor">Monitor diário</a></details>
+<details open><summary>✅ Decidir</summary><a href="#decisao">Central de decisão</a><a href="#mercado">Saturação e oportunidades</a><a href="#espiao">Espião de concorrentes</a><a href="#funil">Funil de decisão</a></details>
+<details open><summary>💰 Dinheiro</summary><a href="#compra">Compra inteligente</a><a href="#lucro">Lucro por marketplace</a><a href="#ads">Anúncios pagos</a><a href="#calc">Calculadora rápida</a></details>
+<details open><summary>🏭 Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
+<details><summary>⚙️ Sistema e ajuda</summary><a href="#marketplaces">Integrações</a><a href="#extensao">Extensão do Chrome</a><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo</a></details>
+</nav>
 </aside><div>
 <div class="topbar"><button class="sec menu" id="btnMenu" aria-label="Abrir menu">☰ Menu</button><b id="titulo">Produtos analisados</b>
 <div class="modo" role="group" aria-label="Modo de exibição"><button id="mSimples" aria-pressed="true">Simples</button><button id="mAvancado" aria-pressed="false">Avançado</button></div></div>
@@ -167,10 +170,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <section data-view="roteiro" hidden><div id="vRoteiro"></div></section>
 <section data-view="funil" hidden><div id="vFunil"></div></section>
 <section data-view="scanner" hidden><div id="vScanner"></div></section>
+<section data-view="decisao" hidden><div id="vDecisao"></div></section>
+<section data-view="compra" hidden><div id="vCompra"></div></section>
+<section data-view="mercado" hidden><div id="vMercado"></div></section>
+<section data-view="ads" hidden><div id="vAds"></div></section>
+<section data-view="espiao" hidden><div id="vEspiao"></div></section>
 <p class="mut" style="margin-top:30px"><span class="tag c">confirmado</span> lido na página · <span class="tag e">estimado</span> cálculo ou suposição · <span class="tag n">sem acesso</span> canal bloqueado</p>
 </main></div></div>
 
-<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script><script src="/radar/decisao.js"></script><script src="/radar/minerador.js"></script>
+<script src="/radar/marketplaces.js"></script><script src="/radar/multi.js"></script><script src="/radar/decisao.js"></script><script src="/radar/minerador.js"></script><script src="/radar/comercial.js"></script>
 <script>{
 const $=s=>document.querySelector(s);const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brl=v=>v==null||v===''||isNaN(v)?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -224,8 +232,8 @@ const faixa=(n,cf)=>cf!=null&&cf<60?{c:'fp',t:'preliminar',col:'var(--mut)'}:n>=
 Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag,dados:()=>({reports,mon})});
 
 /* ---------- navegação ---------- */
-const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',extensao:'Extensão do Chrome',minerador:'Minerador de produtos',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
-function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);if(v==='minerador'&&window.RadarMinerador)RadarMinerador.render();scrollTo(0,0)}
+const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',decisao:'Central de decisão',compra:'Compra inteligente',mercado:'Saturação e oportunidades',ads:'Anúncios pagos',espiao:'Espião de concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',extensao:'Extensão do Chrome',minerador:'Minerador de produtos',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
+function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);if(v==='minerador'&&window.RadarMinerador)RadarMinerador.render();if(window.RadarComercial)RadarComercial.render(v,reports);scrollTo(0,0)}
 $('#btnMenu').onclick=()=>document.body.classList.toggle('menu-aberto');
 function setModo(av){document.body.classList.toggle('avancado',av);$('#mSimples').setAttribute('aria-pressed',!av);$('#mAvancado').setAttribute('aria-pressed',av);localStorage.setItem('radarModo',av?'a':'s')}
 $('#mSimples').onclick=()=>setModo(false);$('#mAvancado').onclick=()=>setModo(true);setModo(localStorage.getItem('radarModo')==='a');
