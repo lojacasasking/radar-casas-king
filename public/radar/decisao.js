@@ -168,7 +168,7 @@
         L.itens.sort((a, b) => a.x - b.x);
         let cur = null;
         for (const it of L.itens) {
-          if (cur && it.x - (cur.x2) < Math.max(12, it.h * 1.5)) { cur.t += (it.x - cur.x2 > 1 ? " " : "") + it.t; cur.x2 = it.x + it.w; }
+          if (cur && it.x - (cur.x2) < Math.max(10, it.h * 0.7)) { cur.t += (it.x - cur.x2 > 1 ? " " : "") + it.t; cur.x2 = it.x + it.w; }
           else { cur = { x: it.x, x2: it.x + it.w, y: L.y, h: it.h, t: it.t }; blocos.push(cur); }
         }
       }
@@ -244,16 +244,36 @@
     const reconhecidos = CAMPOS.filter(([, , re]) => cab.some((c) => re.test(String(c).trim()))).length;
     if (reconhecidos >= 2 && tab.slice(hi + 1).filter((r) => r.length >= 2 && r.some((c) => RE_PRECO.test(c))).length >= 3) return { rows: tab.slice(hi), modo: "tabela" };
     const out = [["Código", "Produto", "Preço"]];
+    // se o catálogo escreve "R$" nos preços, só isso conta como preço (evita ler medidas como 0,80x1,80)
+    const comR = paginas.reduce((n, pg) => n + pg.blocos.filter((b) => /R\$\s*\d/.test(b.t)).length, 0);
+    const RE_P = comR >= 5 ? /R\$\s*\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/ : /(?<![\dxX×]\s?)(?:R\$\s*)?\d{1,3}(?:\.\d{3})*,\d{2}(?!\d|\s*[xX×])/;
+    const MEDIDA = /\d+(?:[.,]\d+)?\s*[xX×]\s*\d|\b\d+(?:[.,]\d+)?\s*(?:cm|mm|m|ml|l|lt|g|kg|pcs|p[çc]s|pe[çc]as|un|unid|fios)\b/i;
+    const sobrepoe = (o, b) => o.x < b.x2 + 40 && o.x2 > b.x - 40;
+    const cx = (o) => (o.x + o.x2) / 2;
     for (const pg of paginas) {
       for (const b of pg.blocos) {
-        const m = b.t.match(RE_PRECO); if (!m) continue;
+        const m = b.t.match(RE_P); if (!m) continue;
         let nome = b.t.replace(m[0], "").replace(/R\$|por|apenas|cada|unid\.?|un\.?/gi, " ").replace(/\s+/g, " ").trim();
         const P = { x1: b.x, x2: b.x2, yTop: b.y + b.h, yBot: b.y };
         if (nome.replace(/[^a-zà-ú]/gi, "").length < 4) {
-          // texto acima (até ~4 linhas) que se sobrepõe na horizontal
-          const acima = pg.blocos.filter((o) => o !== b && o.y > b.y && o.y - b.y < 70 && o.x < b.x2 + 40 && o.x2 > b.x - 40 && !RE_PRECO.test(o.t)).sort((a, c) => a.y - c.y).slice(0, 4).reverse();
+          // sobe linha a linha enquanto o texto está colado (nome em 2–3 linhas, ex.: "Toalha de Banho" / "Folha"); para no preço de cima ou num título maior
+          const cands = pg.blocos.filter((o) => o !== b && o.y > b.y && sobrepoe(o, b)).sort((x, y) => x.y - y.y);
+          const acima = []; let topo = b.y + b.h, hRef = null;
+          for (const o of cands) {
+            if (RE_P.test(o.t)) break;
+            if (o.y - topo > Math.max(14, (hRef || b.h) * 1.2)) break;
+            if (hRef && o.h > hRef * 1.35) break;
+            // dois textos na mesma linha (produtos lado a lado): fica o mais centralizado com o preço
+            if (acima.length && Math.abs(o.y - acima[acima.length - 1].y) < Math.max(2, o.h * 0.4)) { const l = acima[acima.length - 1]; if (Math.abs(cx(o) - cx(b)) < Math.abs(cx(l) - cx(b))) acima[acima.length - 1] = o; continue; }
+            acima.push(o); topo = o.y + o.h; hRef = hRef || o.h;
+            if (acima.length >= 4) break;
+          }
+          acima.sort((x, y) => y.y - x.y || x.x - y.x);
           nome = acima.map((o) => o.t).join(" ").trim();
           for (const o of acima) { P.x1 = Math.min(P.x1, o.x); P.x2 = Math.max(P.x2, o.x2); P.yTop = Math.max(P.yTop, o.y + o.h); }
+          // medida logo abaixo do preço (ex.: 0,80x1,80)
+          const abaixo = pg.blocos.filter((o) => o !== b && o.y < b.y && b.y - (o.y + o.h) < Math.max(14, b.h * 1.5) && sobrepoe(o, b) && MEDIDA.test(o.t) && !RE_P.test(o.t)).sort((x, y) => y.y - x.y || Math.abs(cx(x) - cx(b)) - Math.abs(cx(y) - cx(b)))[0];
+          if (abaixo && !nome.includes(abaixo.t)) nome += " " + abaixo.t;
         }
         if (!nome || nome.replace(/[^a-zà-ú]/gi, "").length < 3) continue;
         const cod = (nome.match(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*([A-Z0-9][\w\-./]*)/i) || [])[1] || "";
@@ -325,7 +345,7 @@
 
   /* ---------- premissas de custo (editáveis, guardadas neste navegador) ---------- */
   // custos da Casas King (MEI/SIMEI em Campo Grande-MS). Tudo editável na tela; ESTIMADO até o contador confirmar.
-  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 5, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15 };
+  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 5, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60 };
   const custos = () => { try { return { ...CUSTO_PADRAO, ...JSON.parse(localStorage.getItem("rck-scan-custos") || "{}") }; } catch (e) { return { ...CUSTO_PADRAO }; } };
   const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   // alíquota interestadual de ICMS para MS: origem Sul/Sudeste (exceto ES) = 7%; demais = 12%; dentro de MS = sem diferença
@@ -517,13 +537,14 @@
   }
   const termoDe = (it) => [it.produto, it.marca, it.modelo].filter(Boolean).join(" ").slice(0, 90);
   let pular = [];
-  async function comparar(i, botao, semDesenho) {
+  async function comparar(i, botao, semDesenho, soMl) {
     const it = itensDoScan().find((x) => x.i === i); if (!it) return;
     if (!extOk()) { avisoExt(botao); return false; }
     if (botao) { botao.disabled = true; botao.textContent = "Buscando…"; }
-    const r = await pedirExt({ tipo: "precos", termo: termoDe(it), pular });
+    const r = await pedirExt({ tipo: "precos", termo: termoDe(it), pular: soMl ? ["amazon", "magalu", "shopee"] : pular });
+    if (r && soMl) r.parcial = true;
     // se Amazon ou Magalu pedirem verificação, para de chamar até o fim desta varredura (não insiste)
-    for (const c of ["amazon", "magalu", "shopee"]) if (r && r[c] && !r[c].ok && (r[c].bloqueio || /verifica|captcha|recus/i.test(r[c].motivo || "")) && !pular.includes(c)) pular.push(c);
+    if (!soMl) for (const c of ["amazon", "magalu", "shopee"]) if (r && r[c] && !r[c].ok && (r[c].bloqueio || /verifica|captcha|recus/i.test(r[c].motivo || "")) && !pular.includes(c)) pular.push(c);
     scan.precos = scan.precos || {}; scan.precos[i] = r;
     if (botao) { scan.aberto = scan.aberto || {}; scan.aberto[i] = true; }
     if (!semDesenho) desenhaScan();
@@ -542,23 +563,35 @@
     const bt = $("#scVarre"); if (bt) bt.textContent = "■ Parar varredura";
     const msg = (t) => { const m = $("#scMsg"); if (m) m.textContent = t; };
     try {
+      // etapa 1: só Mercado Livre, 3 produtos ao mesmo tempo (rápido)
       const fila = itensDoScan().filter((x) => !(scan.precos || {})[x.i] || (scan.precos[x.i] || {}).erro);
-      const t0 = Date.now();
+      let t0 = Date.now(), feitos = 0;
       progresso.total = fila.length; progresso.feito = 0;
-      for (let k = 0; k < fila.length && !parar; k++) {
-        progresso.feito = k;
-        const resta = k ? Math.round(((Date.now() - t0) / k) * (fila.length - k) / 60000) : null;
-        msg(`Etapa 1 de 2 · comparando preços: ${k + 1} de ${fila.length}${resta != null ? ` · faltam ~${resta} min` : ""}. Deixe esta aba aberta.`);
-        await comparar(fila[k].i, null, true);
-        if (k % 5 === 4 || k === fila.length - 1) desenhaScan();
-        await new Promise((r) => setTimeout(r, 1200));
+      const fala1 = () => { const resta = feitos ? Math.round(((Date.now() - t0) / feitos) * (fila.length - feitos) / 60000) : null; msg(`Etapa 1 de 3 · preço no Mercado Livre: ${feitos} de ${fila.length}${resta != null ? ` · faltam ~${resta} min` : ""}. Deixe esta aba aberta.`); };
+      let prox = 0;
+      const trab = async () => { while (!parar && prox < fila.length) { const it = fila[prox++]; await comparar(it.i, null, true, true); feitos++; progresso.feito = feitos; fala1(); if (feitos % 15 === 0) desenhaScan(); await new Promise((r) => setTimeout(r, 300)); } };
+      fala1(); await Promise.all([trab(), trab(), trab()]); desenhaScan();
+      // etapa 2: Shopee, Amazon e Magalu só para os melhores do ML (e os que o ML não achou ficam para conferir)
+      if (!parar) {
+        const k = custos();
+        const top = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => (scan.precos || {})[x.it.i] && scan.precos[x.it.i].parcial && x.a.mlm && !["Descartar", "Sem custo"].includes(x.a.decisao))
+          .sort((x, y) => (y.a.nota ?? 0) - (x.a.nota ?? 0)).slice(0, k.completos);
+        t0 = Date.now();
+        progresso.total = top.length; progresso.feito = 0;
+        for (let j = 0; j < top.length && !parar; j++) {
+          const resta = j ? Math.round(((Date.now() - t0) / j) * (top.length - j) / 60000) : null;
+          msg(`Etapa 2 de 3 · Shopee, Amazon e Magalu para os ${top.length} melhores: ${j + 1} de ${top.length}${resta != null ? ` · faltam ~${resta} min` : ""}.`);
+          await comparar(top[j].it.i, null, true); progresso.feito = j + 1;
+          if (j % 3 === 2 || j === top.length - 1) desenhaScan();
+          await new Promise((r) => setTimeout(r, 800));
+        }
       }
       if (!parar) {
         const k = custos();
         const cands = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => x.a.mlm && x.a.mlm.x.itemId && !["Descartar", "Sem custo"].includes(x.a.decisao) && !(scan.hist || {})[x.it.i])
           .sort((x, y) => (y.a.nota ?? 0) - (x.a.nota ?? 0)).slice(0, k.aprofundar);
         for (let j = 0; j < cands.length && !parar; j++) {
-          msg(`Etapa 2 de 2 · aprofundando os melhores (vende todo mês ou é sazonal?): ${j + 1} de ${cands.length} · ~30 s cada.`);
+          msg(`Etapa 3 de 3 · aprofundando os melhores (vende todo mês ou é sazonal?): ${j + 1} de ${cands.length} · ~30 s cada.`);
           await aprofundar(cands[j].it); desenhaScan();
         }
       }
@@ -637,6 +670,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const sg = sugestao(it, c);
     const sugH = sg ? `<div class="sc-sug" style="font-size:12px;margin-top:4px;border-top:1px dashed var(--line,#ddd);padding-top:4px">Preço sugerido <b>${brl(sg.sug)}</b> <span class="tag e" title="ESTIMADO: menor preço que deixa ${custos().alvo}% de margem depois de taxas, anúncios, perdas, embalagem, impostos e custos fixos">p/ ${custos().alvo}%</span>${sg.cc ? `<div class="mut" style="font-size:11px" title="mediana ${brl(sg.cc.med)} · ${sg.cc.n} anúncios do mesmo item">concorrente ${brl(sg.cc.mais ?? sg.cc.med)} · menor ${brl(sg.cc.min)}</div>` : ""}<div style="font-size:11px;color:${sg.dif == null ? "inherit" : sg.dif <= 0 ? "var(--ok)" : sg.dif <= 0.1 ? "var(--est)" : "var(--bad)"}">${esc(sg.txt)}</div></div>` : "";
     if (!r) return `<div class="sc-tile vazio">${nome}<span class="mut">aguardando busca</span>${sugH}</div>`;
+    if (r.parcial && c !== "ml" && man == null) return `<div class="sc-tile vazio">${nome}<span class="mut" style="font-size:12px">só os melhores do ML são buscados aqui. Use "Buscar agora" se quiser este.</span>${sugH}</div>`;
     if (man != null) return `<div class="sc-tile">${nome}<span class="tag c">confirmado</span><div class="sc-preco">${brl(man)}</div>${lucro}${ch && ch.link ? `<a href="${esc(ch.link)}" target="_blank" rel="noopener">ver busca</a>` : ""}${sugH}</div>`;
     if (!ch || !ch.ok) return `<div class="sc-tile vazio">${nome}<span class="mut" style="font-size:12px">${esc((ch && ch.motivo) || "não lido")}</span>${ch && ch.link ? `<a href="${esc(ch.link)}" target="_blank" rel="noopener">abrir busca</a>` : ""}${sugH}</div>`;
     const m = casar(it, ch);
@@ -677,11 +711,11 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <p style="margin:8px 0 4px"><b>Estado de cada fornecedor</b> <span class="mut">(lido do catálogo: CEP, cidade ou "– UF"; troque se estiver errado)</span></p>
 <div class="calc">${[...new Set(itens.map((x) => x.fornecedor))].map((f) => { const uf = ufDe({ fornecedor: f }), auto = (scan.ufAuto || {})[f] && (scan.ufs || {})[f]; return `<div><label class="mut" style="display:block">${esc(f)} <span class="tag ${auto ? "b" : (scan.ufs || {})[f] ? "c" : "e"}">${auto ? "achado no catálogo" : (scan.ufs || {})[f] ? "você escolheu" : "padrão"}</span></label><select data-ufforn="${esc(f)}" style="width:100%">${UFS.map((u) => `<option${u === uf ? " selected" : ""}>${u}</option>`).join("")}</select><span class="mut" style="font-size:12px">ICMS na entrada: ${icmsPct(uf)}%${interestadual(uf) != null ? ` (${k.internaMS}% MS − ${interestadual(uf)}% interestadual)` : " (mesmo estado)"}</span></div>`; }).join("")}</div>
 <p style="margin:10px 0 4px"><b>Custos da Casas King</b></p>
-<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["frete", "Frete do fornecedor (% da compra)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios (% do preço)"], ["perdas", "Perdas/devoluções (%)"], ["das", "DAS MEI por mês (R$)"], ["fixos", "Outros custos fixos por mês (R$)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
+<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["frete", "Frete do fornecedor (% da compra)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios (% do preço)"], ["perdas", "Perdas/devoluções (%)"], ["das", "DAS MEI por mês (R$)"], ["fixos", "Outros custos fixos por mês (R$)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["completos", "Quantos buscar na Shopee, Amazon e Magalu"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
 <p class="mut" style="margin:6px 0 0"><span class="tag e">estimado</span> Custo real por unidade = catálogo + frete + ICMS de entrada sobre (catálogo + frete) + (DAS + fixos) ÷ unidades do mês. Taxas de cada marketplace, anúncios, perdas e embalagem saem do preço de venda. DAS MEI 2026 = R$ 81,05 de INSS + R$ 1 de ICMS (comércio). ICMS de entrada: MS cobra a diferença entre a alíquota interna (17%) e a interestadual (7% de SP, RJ, MG, PR, SC, RS; 12% dos demais, como GO = 5%). O Decreto MS 15.184/2019 dispensa essa diferença para MEI em alguns casos: <b>confirme com o seu contador</b> e, se não pagar, ponha 0 em "Cobrar ICMS". Produto com ST já recolhida pode não ter essa diferença.</p></details>
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
-<p class="mut" style="margin:4px 0 8px">A varredura busca cada produto no Mercado Livre, Shopee, Amazon e Magalu (pela extensão, no seu Chrome; a Shopee abre numa aba), acha o mais vendido do <b>mesmo item</b> e depois aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Leva ~5 s por produto: deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
+<p class="mut" style="margin:4px 0 8px">A varredura tem 3 etapas: 1) preço do <b>mesmo item</b> no Mercado Livre para todos (3 por vez, rápido); 2) Shopee, Amazon e Magalu para os ${k.completos} melhores (a Shopee abre numa aba do seu Chrome); 3) aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
 <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Analisar", "Conferir na mão", "Descartar", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
 <label class="mut" style="margin-left:auto">Ordem <select id="scOrd"><option value="catalogo"${ordSel === "catalogo" ? " selected" : ""}>do catálogo</option><option value="nota"${ordSel === "nota" ? " selected" : ""}>maior nota</option></select></label></div>
 ${!avancado ? `<div class="sc-lista">${mostra.map(({ it, a }) => cartao(it, a)).join("")}</div>${ord.length > LIM ? `<p style="text-align:center"><button class="sec" id="scMais">Mostrar mais ${Math.min(100, ord.length - LIM)} de ${ord.length - LIM}</button></p>` : ""}` : `<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda (ML)</th><th>Lucro por canal (já tirando taxas)</th><th>Análise</th><th>Comparar</th><th></th></tr></thead><tbody>${mostra.map(({ it, a }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, (scan.arquivos || []).length > 1 && it.fornecedor].filter(Boolean).join(" · "))}</span></td>
