@@ -292,16 +292,22 @@
     if (v("shopee") != null) pc.shopee = v("shopee");
     return pc;
   }
-  function melhorCanal(it) {
-    if (!it.preco || !window.RadarMulti) return null;
-    const pc = precosCanalScan(it.i);
-    if (!it.venda && !Object.keys(pc).length) return null;
-    const ent = { preco: it.venda || 0, custo: 0, freteCompra: 0, embalagem: 2, ads: 5, perdas: 2, alvo: 20, precoCanal: pc, freteManual: {} };
-    const rs = ["ml_classico", "ml_premium", "shopee", "amazon"].map((id) => window.MARKETPLACES.find((m) => m.id === id)).filter(Boolean)
-      .map((mp) => window.RadarMulti._calcula(mp, ent, "b")).filter(Boolean)
-      .map((r) => { const margem = r.margem - it.preco; return { ...r, margem, margemPct: r.preco ? margem / r.preco : null }; });
-    return rs.sort((a, b) => b.margem - a.margem)[0] || null;
+  // lucro por canal: ML usa "seu preço de venda"; Shopee e Amazon só entram com o preço que você confirmou nesse canal
+  function canaisScan(it) {
+    if (!it.preco || !window.RadarMulti) return [];
+    const pc = precosCanalScan(it.i), out = [];
+    const precoML = pc.ml_classico ?? it.venda;
+    const alvo = [["ml_classico", precoML], ["ml_premium", precoML], ["shopee", pc.shopee], ["amazon", pc.amazon]];
+    for (const [id, preco] of alvo) {
+      if (!preco) continue;
+      const mp = window.MARKETPLACES.find((m) => m.id === id); if (!mp) continue;
+      const r = window.RadarMulti._calcula(mp, { preco, custo: 0, freteCompra: 0, embalagem: 2, ads: 5, perdas: 2, alvo: 20, precoCanal: {}, freteManual: {} }, "b");
+      if (!r) continue;
+      const margem = r.margem - it.preco; out.push({ ...r, margem, margemPct: r.preco ? margem / r.preco : null });
+    }
+    return out.sort((x, y) => y.margem - x.margem);
   }
+  const melhorCanal = (it) => canaisScan(it)[0] || null;
   /* ---------- comparação de preços (pela extensão, no Chrome do usuário) ---------- */
   const extVersao = () => document.documentElement.dataset.rck || "";
   let seqPedido = 0;
@@ -362,10 +368,11 @@ ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class=
 <p style="margin:14px 0 6px"><b>${itens.length} produtos lidos</b> de ${esc(scan.arquivo)}. <b>Custo no fornecedor</b> = quanto você paga por unidade (veio do catálogo). <b>Seu preço de venda</b> = por quanto você vai vender no marketplace: clique em Comparar preços e use o do anúncio igual, ou digite. Com os dois, o Radar mostra quanto sobra de lucro.</p>
 <div class="toolbar"><button id="scLote">🔎 Comparar preços dos próximos 10</button><button class="sec" id="scSalvar">Salvar catálogo</button><button class="sec" id="scExport">Exportar resultado (CSV)</button><span class="mut" id="scMsg"></span></div>
 <p class="mut" style="margin:4px 0 8px">“Comparar preços” busca o mesmo item no Mercado Livre e na Amazon pela extensão do Chrome (no seu navegador) e mostra fotos, preços e o vendedor que mais vendeu. ${extVersao() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão não encontrada</span> instale ou atualize em <a href="#extensao">Extensão do Chrome</a> (versão 0.5.0 ou mais nova) e recarregue esta página.`}</p>
-<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda</th><th>Melhor canal (base, 20%)</th><th>Comparar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
+<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda</th><th>Lucro por canal (já tirando taxas)</th><th>Comparar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
 <td class="n">${brl(it.preco)}</td><td class="n">${it.minimo ?? "—"} ${esc(it.unidade)}</td>
 <td class="n"><input data-venda="${it.i}" type="number" step="0.01" style="width:96px" value="${it.venda ?? ""}" placeholder="R$" aria-label="Preço de venda esperado"></td>
-<td>${b ? `<b style="color:${b.margemPct >= 0.2 ? "var(--ok)" : b.margem >= 0 ? "var(--est)" : "var(--bad)"}">${esc(b.mp.nome)}: ${brl(b.margem)} (${(b.margemPct * 100).toFixed(1).replace(".", ",")}%)</b><br><span class="mut">vendendo a ${brl(b.preco)} · pagar no máx. ${brl(b.pagarMax)}</span>` : `<span class="mut">${it.preco ? "falta preço de venda" : "falta preço de compra"}</span>`}</td>
+<td>${(() => { const cs = canaisScan(it); if (!cs.length) return `<span class="mut">${it.preco ? "falta preço de venda" : "falta preço de compra"}</span>`;
+  return cs.map((c, k) => `<div style="margin-bottom:4px${k ? ";font-size:13px" : ""}"><b style="color:${c.margemPct >= 0.2 ? "var(--ok)" : c.margem >= 0 ? "var(--est)" : "var(--bad)"}">${esc(c.mp.nome)}: lucro ${brl(c.margem)}/un. (${(c.margemPct * 100).toFixed(1).replace(".", ",")}%)</b><br><span class="mut">vendendo a ${brl(c.preco)}${k ? "" : ` · custo máx. p/ 20%: ${brl(c.pagarMax)}`}</span></div>`).join(""); })()}</td>
 <td><button data-cmp="${it.i}" style="min-height:32px;padding:4px 10px;font-size:13px">${(scan.precos || {})[it.i] ? "Comparar de novo" : "Comparar preços"}</button></td>
 <td><button class="sec" data-funil="${it.i}" style="min-height:32px;padding:4px 10px;font-size:13px">Investigar</button></td></tr>${blocoComparacao(it)}`).join("")}</tbody></table></div>
 <p class="mut">Margem calculada com embalagem R$ 2, publicidade 5% e perdas 2%, no canal com dado de demanda (ML/Shopee) quando houver. Nenhum produto foi associado a anúncio automaticamente: use os links para conferir se é o mesmo item (marca, modelo, quantidade).</p>`;
