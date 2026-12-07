@@ -9,6 +9,8 @@ import { idsDe } from "@/lib/produto";
 type R = Record<string, any>;
 const ORCAMENTO_MS = 45_000;
 export const INTERVALO_MIN = 10;
+// produtos que exigem registro/autorização (Anvisa, Inmetro, Anatel) ou são perigosos: fora do minerador
+const EXCLUIR_REGULADOS = ["cloro", "piscina", "saneante", "inseticida", "veneno", "raticida", "agrotóxico", "herbicida", "álcool 70", "água sanitária", "desinfetante", "detergente", "lava roupas", "sabão", "amaciante", "cosmético", "shampoo", "maquiagem", "protetor solar", "capacete", "cadeirinha", "carregador", "bateria", "fone bluetooth", "lâmpada", "extintor", "gás", "botijão"];
 
 export const CFG_PADRAO: R = { ligado: false, pausado: false, notaMin: 76, confMin: 60, precoMin: 30, precoMax: 350, vendasMin: 500, notaCompradorMin: 4.0, profundidade: 4,
   categorias: ["MLB1574", "MLB263532", "MLB1071", "MLB5672", "MLB1276", "MLB1384", "MLB1500", "MLB1499"], marketplaces: ["ml"], maxPorCiclo: 6, pausaProduto: 3, subnichos: 6 };
@@ -54,6 +56,8 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   const conhecidos = new Set<string>();
   for (const r of (data || []) as R[]) { const i = idsDe(String(r.url || "")); [r.anuncio?.itemId, i.anuncio, i.up].filter(Boolean).forEach((x) => conhecidos.add(x)); }
   st.candVistos = st.candVistos || {};
+  const semAc = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const excl = String(cfg.excluir ?? motorLibs().MIN.PADRAO.excluir).split(",").concat(EXCLUIR_REGULADOS).map((w) => semAc(w).trim()).filter(Boolean);
   let nCand = 0;
   const lista = await ler("minerador_lista");
   // prioridade: lista ampla do caçador (todas as categorias), depois o monitor; melhor colocação e mais vendas primeiro
@@ -62,6 +66,7 @@ async function encheFila(st: R, cfg: R, token: string | null) {
     if (nCand >= 40) break;
     const i = idsDe(String(row.u || "")); const id = i.anuncio || i.up;
     if (!id || conhecidos.has(id) || (st.candVistos[id] && Date.now() - st.candVistos[id] < 7 * 864e5)) continue;
+    if (excl.some((w) => w && semAc(String(row.t || "")).includes(w))) continue; // palavras excluídas (registro Anvisa/Inmetro, marcas grandes…)
     if (typeof row.p !== "number" || row.p < cfg.precoMin || row.p > cfg.precoMax || (row.s || 0) < cfg.vendasMin) continue;
     fila.push({ t: "candidato", id, row: { t: row.t, c: row.c, p: row.p, a: row.a, s: row.s, u: row.u } }); nCand++;
   }
