@@ -63,7 +63,9 @@ export async function GET(req: Request) {
       d.from("coletas").select("resultado,quando").eq("origem", "minerador").order("quando", { ascending: false }).limit(200),
       d.from("relatorios").select("id,dados->titulo,dados->nota,atualizado").not("dados->minerador", "is", null).limit(100),
     ]);
-    return NextResponse.json({ cfg: cfg.data?.valor ?? null, status: st.data?.valor ?? null, analisados: col.data ?? [], ouro: rel.data ?? [], erros: [cfg.error, st.error, col.error, rel.error].filter(Boolean).map((e) => e!.message) });
+    const srv = await d.from("config").select("valor").eq("chave", "minerador_srv").maybeSingle();
+    const todos = await d.from("relatorios").select("id,atualizado,url:dados->url,item:dados->anuncio->itemId").order("atualizado").limit(300);
+    return NextResponse.json({ srv: srv.data?.valor ?? null, relatorios: todos.data ?? [], cfg: cfg.data?.valor ?? null, status: st.data?.valor ?? null, analisados: col.data ?? [], ouro: rel.data ?? [], erros: [cfg.error, st.error, col.error, rel.error].filter(Boolean).map((e) => e!.message) });
   }
   const { data, error } = await db().from("pedidos").select("id, url, status, criado").eq("status", "na fila").order("criado");
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
