@@ -337,6 +337,22 @@ ${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página of
   }
   carregaExtras();
 
+  /* ---------------- extensão do Chrome ---------------- */
+  function renderExtensao() {
+    const el = $("#vExtensao"); if (el.dataset.ok) return; el.dataset.ok = 1;
+    el.innerHTML = `<h2>Extensão do Chrome</h2>
+<p class="mut">Analise anúncios do Mercado Livre na própria página e envie ao Radar com um clique. Versão 0.1 (Mercado Livre).</p>
+<div class="card"><h3>Instalar</h3><ol style="margin:6px 0 0;padding-left:20px;line-height:1.7">
+<li><a href="/downloads/radar-casas-king-extensao.zip" download>Baixar a extensão (.zip)</a> e descompactar (botão direito &gt; Extrair tudo).</li>
+<li>No Chrome, abrir <b>chrome://extensions</b> (digite na barra de endereço).</li>
+<li>Ligar <b>Modo do desenvolvedor</b>, no canto de cima à direita.</li>
+<li>Clicar em <b>Carregar sem compactação</b> e escolher a pasta <b>radar-casas-king-extensao</b>.</li>
+<li>Fixar o ícone <b>RK</b> na barra (ícone de quebra-cabeça).</li></ol>
+<p class="mut" style="margin-top:8px">Não apague a pasta depois de instalar. A extensão usa o login deste site: se aparecer "Não conectado", clique em Entrar no Radar.</p></div>
+<div class="card" style="margin-top:10px"><h3>Usar</h3><p style="margin:4px 0">Abra um anúncio do Mercado Livre: no canto de baixo aparece <b>Analisar no Radar | Enviar</b>. O painel lateral tem Resumo, Vendas, Preços (com períodos de hoje a 24 meses), Lucro e Ações. Botão direito num link de anúncio também envia. Na busca, o painel lista os resultados visíveis para enviar até 10 de uma vez.</p>
+<p class="mut" style="margin:6px 0 0">Todo número vem marcado como observado, estimado, simulado ou indisponível. O histórico de preços começa na primeira leitura (monitor diário ou envio pela extensão); nada é inventado para trás.</p></div>`;
+  }
+
   /* ---------------- pesos da nota ---------------- */
   function renderConfig() {
     const el = $("#vConfig");
@@ -381,8 +397,8 @@ ${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página of
 
   /* ---------------- roteiro ---------------- */
   const ROT = [
-    ["Pronto", "Produtos analisados com nota, confiança e ficha; funil de decisão com histórico; monitor diário de 400 produtos; pedido de análise por link; lucro por marketplace com 3 cenários e onde vender; Central de integrações (18 marketplaces, estado real, cadastro de tarifas); scanner de catálogos (Excel e CSV); exportar para Excel; pesos da nota; glossário."],
-    ["Próximo", "Scanner lendo PDF e foto de tabela; ficha com preço lido em cada canal e origem de cada dado; comparar produtos lado a lado."],
+    ["Pronto", "Produtos analisados com nota, confiança e ficha; funil de decisão com histórico; monitor diário de 400 produtos; pedido de análise por link; lucro por marketplace com 3 cenários e onde vender; Central de integrações (18 marketplaces, estado real, cadastro de tarifas); extensão do Chrome para o Mercado Livre (análise na página, envio com um clique, histórico de preços por período); scanner de catálogos (Excel e CSV); exportar para Excel; pesos da nota; glossário."],
+    ["Próximo", "Extensão: Black Friday e datas comerciais, comparação de vendedores e de marketplaces, alertas, favoritos e monitoramento; Scanner lendo PDF e foto de tabela; ficha com preço lido em cada canal e origem de cada dado; comparar produtos lado a lado."],
     ["Depois da API do ML (~16/12)", "Botão Conectar do Mercado Livre liberado; Tendências de busca, comissão exata por categoria, visitas; coleta automática no servidor."],
     ["Em seguida", "Histórico de preços e alertas; pesquisa multicanal com correspondência de produtos (EAN, marca, modelo); fornecedores de MS; Assistente Radar."],
     ["Execução", "Compra-teste, kits, frete, calculadora de marketing, ponto de equilíbrio, primeiras vendas."],
@@ -396,6 +412,7 @@ ${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página of
     render(v, reports) {
       if (v === "lucro") carregaExtras().then(() => renderLucro(reports || []));
       else if (v === "marketplaces") renderCentral();
+      else if (v === "extensao") renderExtensao();
       else if (v === "config") renderConfig();
       else if (v === "glossario") renderGlossario();
       else if (v === "roteiro") renderRoteiro();

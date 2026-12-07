@@ -108,7 +108,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <details open><summary>Decisão de compra</summary><a href="#funil">Funil de decisão</a></details>
 <details open><summary>Fornecedores</summary><a href="#scanner">Scanner de catálogos</a></details>
 <details open><summary>Finanças</summary><a href="#calc">Calculadora rápida (ML)</a></details>
-<details open><summary>Sistema</summary><a href="#marketplaces">Integrações › Marketplaces</a><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
+<details open><summary>Sistema</summary><a href="#marketplaces">Integrações › Marketplaces</a><a href="#extensao">Extensão do Chrome</a><a href="#config">Pesos da nota</a><a href="#glossario">Glossário</a><a href="#roteiro">Roteiro do Radar</a><a href="#comp">Comparativo com concorrentes</a></details>
 </aside><div>
 <div class="topbar"><button class="sec menu" id="btnMenu" aria-label="Abrir menu">☰ Menu</button><b id="titulo">Produtos analisados</b>
 <div class="modo" role="group" aria-label="Modo de exibição"><button id="mSimples" aria-pressed="true">Simples</button><button id="mAvancado" aria-pressed="false">Avançado</button></div></div>
@@ -154,6 +154,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 </section>
 <section data-view="lucro" hidden><div id="vLucro"></div></section>
 <section data-view="marketplaces" hidden><div id="vMarketplaces"></div></section>
+<section data-view="extensao" hidden><div id="vExtensao"></div></section>
 <section data-view="config" hidden><div id="vConfig"></div></section>
 <section data-view="glossario" hidden><div id="vGlossario"></div></section>
 <section data-view="roteiro" hidden><div id="vRoteiro"></div></section>
@@ -216,7 +217,7 @@ const faixa=(n,cf)=>cf!=null&&cf<60?{c:'fp',t:'preliminar',col:'var(--mut)'}:n>=
 Object.assign(window.RADAR,{calcNota,faixa,brl,esc,num,vendasMes,safeUrl,tag,dados:()=>({reports,mon})});
 
 /* ---------- navegação ---------- */
-const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
+const VIEWS={ranking:'Produtos analisados',monitor:'Monitor diário',calc:'Calculadora rápida (ML)',comp:'Comparativo com concorrentes',lucro:'Lucro por marketplace e onde vender',marketplaces:'Central de integrações',extensao:'Extensão do Chrome',config:'Pesos da nota',glossario:'Glossário',roteiro:'Roteiro do Radar',funil:'Funil de decisão',scanner:'Scanner de catálogos',detalhe:'Ficha do produto'};
 function show(v){document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);const nav=v==='detalhe'?'ranking':v;document.querySelectorAll('aside a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+nav?'page':'false'));$('#titulo').textContent=VIEWS[v]||'';document.body.classList.remove('menu-aberto');if(window.RadarMulti)RadarMulti.render(v,reports);if(window.RadarDecisao)RadarDecisao.render(v,reports,mon);scrollTo(0,0)}
 $('#btnMenu').onclick=()=>document.body.classList.toggle('menu-aberto');
 function setModo(av){document.body.classList.toggle('avancado',av);$('#mSimples').setAttribute('aria-pressed',!av);$('#mAvancado').setAttribute('aria-pressed',av);localStorage.setItem('radarModo',av?'a':'s')}
