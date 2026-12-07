@@ -106,11 +106,13 @@ async function tarefa(f: R, st: R, cfg: R, token: string | null) {
     const dados: R = { ...base, ...r.novo, custoMax, custoMaxBase: "ML Clássico, 25% de margem, 5% anúncios, 2% perdas, R$ 1 embalagem", riscos, dores: r.dores, tendencia: r.tendencia, data: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Campo_Grande" }), persona: [], subnichos: [], fornecedores: [] };
     const n = calcNota(dados); dados.nota = n.nota; dados.notaConfianca = n.confianca;
     soma(st, "encontrados"); soma(st, "analisados");
-    const candidato = n.nota >= cfg.notaMin; // sem concorrência medida a confiança fica < 60%: é candidato, não ouro validado
-    await db().from("coletas").insert({ origem: "minerador", resultado: { chave: "ml:" + f.id, url: row.u, titulo: row.t, preco: row.p, nota: n.nota, confianca: n.confianca, categoria: row.c, aprovado: false, candidato, fonte: "servidor (caçador do ML)", faltam: ["concorrência (nº de anúncios)"] } });
+    // sem concorrência medida a nota fica inflada: candidato só com evidência real de venda forte e estável
+    const crit = criterioCandidato(n.nota, cfg, r.tendencia, row.p, custoMax);
+    const candidato = crit.ok;
+    await db().from("coletas").insert({ origem: "minerador", resultado: { chave: "ml:" + f.id, url: row.u, titulo: row.t, preco: row.p, nota: n.nota, confianca: n.confianca, categoria: row.c, aprovado: false, candidato, motivosFora: crit.motivos, forca: crit.forca, fonte: "servidor (caçador do ML)", faltam: ["concorrência (nº de anúncios)"] } });
     if (candidato) {
       const dor = r.dores?.reclamacoes?.[0];
-      dados.minerador = { status: "candidato", quando: new Date().toISOString(), categoria: row.c, termo: null, tendencia: r.tendencia, dores: r.dores, subnichos: [], links: motorLibs().MIN.links(String(row.t).split(" ").slice(0, 4).join(" ")),
+      dados.minerador = { status: "candidato", forca: crit.forca, regra: 2, quando: new Date().toISOString(), categoria: row.c, termo: null, tendencia: r.tendencia, dores: r.dores, subnichos: [], links: motorLibs().MIN.links(String(row.t).split(" ").slice(0, 4).join(" ")),
         porque: `Vende ~${r.tendencia?.base?.toLocaleString("pt-BR") ?? "?"} por mês (estimado); para 25% de margem dá para pagar até R$ ${custoMax?.toFixed(2).replace(".", ",")} ao fornecedor (preço R$ ${row.p.toFixed(2).replace(".", ",")})${dor ? `; principal reclamação: ${dor.nome.toLowerCase()}` : ""}. Falta medir a concorrência para virar ouro validado.`,
         faltam: ["concorrência (nº de anúncios e patrocinados)", "custo do fornecedor"] };
       const id = "ml-" + f.id;
@@ -133,6 +135,37 @@ async function tarefa(f: R, st: R, cfg: R, token: string | null) {
   }
 }
 
+// Regra de candidato a ouro (sem concorrência medida): nota preliminar alta + vendas reais recentes, sem queda.
+export function criterioCandidato(nota: number, cfg: R, t: R | null | undefined, preco: number, custoMax: number | null) {
+  const motivos: string[] = [];
+  if (nota < cfg.notaMin) motivos.push(`nota ${nota} abaixo de ${cfg.notaMin}`);
+  if (!t) motivos.push("sem histórico de vendas para medir");
+  else {
+    if ((t.base || 0) < 150) motivos.push(`vende pouco (~${t.base}/mês estimado)`);
+    if (t.direcao === "queda") motivos.push(`vendas em queda (${t.variacaoMes}% ao mês)`);
+    if (t.recente30x30 != null && t.recente30x30 < -15) motivos.push(`últimos 30 dias ${t.recente30x30}% x 30 anteriores`);
+  }
+  if (custoMax != null && custoMax < 8) motivos.push(`só sobra R$ ${custoMax.toFixed(2)} para pagar o fornecedor`);
+  const forca = t && t.base ? Math.round(t.base * preco) : 0; // faturamento estimado/mês do anúncio (ordena os candidatos)
+  return { ok: !motivos.length, motivos, forca };
+}
+
+// Reclassifica uma vez os candidatos marcados com a regra antiga (só mexe em dados.minerador.status; nada é apagado).
+async function reclassifica(st: R, cfg: R) {
+  if (st.reclassV === 2) return;
+  const { data } = await db().from("relatorios").select("id, dados").eq("dados->minerador->>status", "candidato").limit(500);
+  let manteve = 0, saiu = 0;
+  for (const r of (data || []) as R[]) {
+    const d = r.dados as R;
+    const c = criterioCandidato(d.nota || 0, cfg, d.tendencia, d.preco || 0, d.custoMax ?? null);
+    d.minerador = { ...d.minerador, status: c.ok ? "candidato" : "analisado", forca: c.forca, motivosFora: c.motivos, regra: 2 };
+    await db().from("relatorios").update({ dados: d }).eq("id", r.id);
+    if (c.ok) manteve++; else saiu++;
+  }
+  st.reclassV = 2;
+  anota(st, `Regra de candidato mais rígida: ${manteve} continuam candidatos, ${saiu} viraram só "analisado" (nada apagado).`);
+}
+
 export async function rodarCiclo(origem: "agendador" | "manual") {
   const id = Math.random().toString(36).slice(2);
   const inicio = Date.now();
@@ -147,6 +180,7 @@ export async function rodarCiclo(origem: "agendador" | "manual") {
     let token: string | null = null;
     try { token = await tokenML(); st.erros.ml_api = null; } catch (e) { st.erros.ml_api = { quando: Date.now(), msg: (e as Error).message }; }
     const fq = (await ler("minerador_fila")) || { itens: [] };
+    await reclassifica(st, cfg);
     let fila: R[] = fq.itens || [];
     if (!fila.length) fila = await encheFila(st, cfg, token);
     while (fila.length && feitas < cfg.maxPorCiclo && Date.now() - inicio < ORCAMENTO_MS - 12_000) {

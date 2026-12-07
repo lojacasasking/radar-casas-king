@@ -162,7 +162,7 @@ ${s.map((x) => `<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">$
     const ab = aberto[a.id];
     return `<div class="card" style="margin-top:10px"><div style="display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap">
 <div style="flex:1;min-width:220px"><b>${esc(a.titulo)}</b><br><span class="mut">${esc(m.categoria || "")}${m.rankMaisVendidos ? ` · ${m.rankMaisVendidos}º mais vendido` : ""} · ${quando(a.atualizado)}</span></div>
-<div style="text-align:right"><span style="font-size:26px;font-weight:800;color:#1b2a4a">${esc(a.nota)}</span><span class="mut">/100</span><br><span class="mut">confiança ${esc(a.confianca)}%</span></div></div>
+<div style="text-align:right"><span style="font-size:26px;font-weight:800;color:#1b2a4a">${esc(a.nota)}</span><span class="mut">/100</span><br><span class="mut">${m.status === "candidato" ? "preliminar · " : ""}confiança ${esc(a.confianca)}%</span>${m.forca ? `<br><span class="mut">fatura ~${brl(m.forca)}/mês (estimado)</span>` : ""}</div></div>
 <p style="margin:8px 0"><b>Por que entrou:</b> ${esc(m.porque || "—")} <span class="tag">texto automático</span></p>
 <p class="mut" style="margin:0">Preço ${brl(a.preco)} · pague até ${brl(a.custoMax)} ao fornecedor (25% de margem) · ${num(a.anuncios)} anúncios · ${esc(a.vendaDia || "")}</p>
 <div class="toolbar"><button class="sec" data-abre="${esc(a.id)}">${ab ? "Fechar detalhes" : "Ver tudo: tendência, dores, subnichos, fornecedores"}</button><a class="btn sec" href="#p/${encodeURIComponent(a.id)}">Ficha completa</a>${m.status === "candidato" ? `<button class="sec" data-pedir="${esc(a.url)}">Medir concorrência (análise completa)</button>` : ""}<a class="btn sec" href="${esc(a.url)}" target="_blank" rel="noopener">Anúncio no ML</a></div>
@@ -196,14 +196,16 @@ ${xs.map((x) => `<tr><td><a href="#p/${encodeURIComponent(x.relatorio)}">${esc(S
     const el = $("#vMinerador");
     const d0 = $("#mnCfg"); if (d0) cfgAberto = d0.open;
     const ouro = (dados.achados || []).filter((a) => a.aprovado !== false && !(a.minerador && a.minerador.status === "candidato"));
-    const cands = (dados.achados || []).filter((a) => a.minerador && a.minerador.status === "candidato");
+    const cands = (dados.achados || []).filter((a) => a.minerador && a.minerador.status === "candidato").sort((a, b) => (b.minerador.forca || 0) - (a.minerador.forca || 0));
+    const topC = cands.slice(0, 15);
     el.innerHTML = `<h2>Minerador de produtos</h2>
 <p class="mut">Ligue uma vez e ele trabalha sozinho no servidor. Guarda aqui só os produtos que passam da nota mínima, com o porquê, a dor que resolvem, a tendência de 30/60/90 dias, subnichos com menos concorrência e onde procurar fornecedores.</p>
 ${servidorHtml()}${cfgHtml()}
 <h3 style="margin-top:16px">Ouro encontrado (${ouro.length})</h3>
 ${ouro.length ? ouro.map(achadoHtml).join("") : `<div class="card empty">Nenhum produto passou da nota ${esc(dados.cfg.notaMin)} ainda. A nota 76+ é rara de propósito: só entra o que tem demanda, margem e concorrência boas ao mesmo tempo.</div>`}
-<h3 style="margin-top:16px">Candidatos a ouro (${cands.length}) <span class="mut" style="font-weight:400;font-size:14px">nota ≥ ${esc(dados.cfg.notaMin)}, mas falta medir a concorrência</span></h3>
-${cands.length ? cands.map(achadoHtml).join("") : `<div class="card empty">Nenhum candidato ainda. O servidor está analisando os mais vendidos que o caçador encontrou no Mercado Livre (fora dos produtos já analisados).</div>`}
+<h3 style="margin-top:16px">Candidatos a ouro (${cands.length}) <span class="mut" style="font-weight:400;font-size:14px">nota preliminar ≥ ${esc(dados.cfg.notaMin)}, vendendo ≥ 150/mês e sem queda; falta medir a concorrência</span></h3>
+<p class="mut" style="margin:0 0 6px">Ordenados pelo faturamento estimado do anúncio. A nota é preliminar (confiança ~55%): sem a concorrência ela sai alta demais. Mostrando os 15 mais fortes.</p>
+${topC.length ? topC.map(achadoHtml).join("") : `<div class="card empty">Nenhum candidato ainda. O servidor está analisando os mais vendidos que o caçador encontrou no Mercado Livre (fora dos produtos já analisados).</div>`}
 ${analisadosHtml()}${reavHtml()}${statusHtml()}`;
     $("#mnLiga").onclick = async (e) => { e.target.disabled = true; try { await salvarCfg({ chrome: !dados.cfg.chrome }); } catch (x) { alert(x.message); } desenhar(); };
     el.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => comando(b.dataset.cmd, b)));
