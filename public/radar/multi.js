@@ -341,7 +341,7 @@ ${oauth ? `<p class="mut">A senha do Mercado Livre é digitada só na página of
   function renderExtensao() {
     const el = $("#vExtensao"); if (el.dataset.ok) return; el.dataset.ok = 1;
     el.innerHTML = `<h2>Extensão do Chrome</h2>
-<p class="mut">Analise anúncios do Mercado Livre na própria página e envie ao Radar com um clique. Versão 0.6.0: análise completa em 1 a 3 minutos, feita no seu Chrome, com vendas estimadas por dia; ajudante opcional do Minerador; e varredura de preços no Mercado Livre, Amazon e Magalu para o Scanner de catálogos. Atualizou? Em chrome://extensions clique no botão de recarregar a extensão e recarregue o Radar.</p>
+<p class="mut">Analise anúncios do Mercado Livre na própria página e envie ao Radar com um clique. Versão 0.7.0 (preços também da Shopee, numa aba do seu Chrome logado): análise completa em 1 a 3 minutos, feita no seu Chrome, com vendas estimadas por dia; ajudante opcional do Minerador; e varredura de preços no Mercado Livre, Amazon e Magalu para o Scanner de catálogos. Atualizou? Em chrome://extensions clique no botão de recarregar a extensão e recarregue o Radar.</p>
 <div class="card"><h3>Instalar</h3><ol style="margin:6px 0 0;padding-left:20px;line-height:1.7">
 <li><a href="/downloads/radar-casas-king-extensao.zip" download>Baixar a extensão (.zip)</a> e descompactar (botão direito &gt; Extrair tudo).</li>
 <li>No Chrome, abrir <b>chrome://extensions</b> (digite na barra de endereço).</li>

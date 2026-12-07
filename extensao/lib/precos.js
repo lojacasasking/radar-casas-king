@@ -94,12 +94,51 @@
     return { ok: true, termo: t, link: url, itens: envio, ...resumo(itens), fonte: "1ª página da busca do Magalu", vendasMetodo: "o Magalu não mostra vendas: “mais vendido” = mais avaliações" };
   }
 
-  /* ---------- Shopee ---------- */
+  /* ---------- Shopee: abre a busca numa aba do SEU Chrome (com o seu login) e lê o que aparece na tela ----------
+     Não contorna nada: se a Shopee pedir login ou verificação, para e avisa para você resolver na aba. */
+  let abaShopee = null, fechaT = null;
+  function lerTelaShopee() {
+    const txt = (el) => (el ? el.innerText || "" : "");
+    const pag = location.href;
+    if (/\/buyer\/login|\/verify\/|captcha/i.test(pag) || document.querySelector('[class*="captcha"], iframe[src*="captcha"]')) return { bloqueio: /login/.test(pag) ? "login" : "verificacao" };
+    const cards = [...document.querySelectorAll('[data-sqe="item"], li.shopee-search-item-result__item')];
+    const out = cards.slice(0, 40).map((c, i) => {
+      const a = c.querySelector("a[href]"), img = c.querySelector("img"), t = txt(c);
+      const linhas = t.split("\n").map((x) => x.trim()).filter(Boolean);
+      const pm = t.replace(/\s+/g, " ").match(/R\$\s?([\d.]+,\d{2}|[\d.]+)/);
+      const vm = t.replace(/\s+/g, " ").match(/([\d.,]+)\s*(mil)?\+?\s*vendid/i);
+      let vendas = null;
+      if (vm) { const n = parseFloat(vm[1].replace(/\./g, "").replace(",", ".")); vendas = vm[2] ? Math.round(n * 1000) : Math.round(n); }
+      const titulo = (img && img.alt && img.alt.length > 8 ? img.alt : linhas.find((l) => l.length > 15 && !/R\$|vendid/i.test(l))) || null;
+      return { pos: i + 1, titulo, preco: pm ? parseFloat(pm[1].replace(/\./g, "").replace(",", ".")) : null, vendas, vendasTxt: vm ? vm[0].trim() : null, foto: img ? img.currentSrc || img.src : null, url: a ? a.href : null };
+    }).filter((x) => x.titulo && x.preco != null);
+    return { itens: out, n: cards.length };
+  }
   async function shopee(termo) {
     const t = limpaTermo(termo);
     const link = "https://shopee.com.br/search?keyword=" + encodeURIComponent(t);
-    // A Shopee só entrega a busca para o próprio app/site com assinatura anti-robô: não lemos automaticamente.
-    return { ok: false, motivo: "A Shopee não libera a busca para leitura automática. Abra o link e confira; quando você tiver loja, a API oficial resolve.", link };
+    if (!(typeof chrome !== "undefined" && chrome.tabs && chrome.scripting)) return { ok: false, motivo: "Leitura da Shopee indisponível nesta versão.", link };
+    clearTimeout(fechaT);
+    try {
+      if (abaShopee != null) { try { await chrome.tabs.update(abaShopee, { url: link }); } catch (e) { abaShopee = null; } }
+      if (abaShopee == null) abaShopee = (await chrome.tabs.create({ url: link, active: false })).id;
+      let r = null;
+      for (let k = 0; k < 14; k++) {
+        await dorme(1200);
+        try {
+          const [res] = await chrome.scripting.executeScript({ target: { tabId: abaShopee }, func: () => { window.scrollBy(0, 900); return true; } }).then(() => chrome.scripting.executeScript({ target: { tabId: abaShopee }, func: lerTelaShopee }));
+          r = res && res.result;
+        } catch (e) { r = null; }
+        if (r && (r.bloqueio || r.itens.length >= 8)) break;
+      }
+      fechaT = setTimeout(() => { if (abaShopee != null) chrome.tabs.remove(abaShopee).catch(() => {}); abaShopee = null; }, 90000);
+      if (r && r.bloqueio) return { ok: false, bloqueio: r.bloqueio, motivo: r.bloqueio === "login" ? "A Shopee pediu login. Entre na sua conta da Shopee neste Chrome e rode de novo." : "A Shopee pediu verificação. Resolva na aba da Shopee que abriu e rode de novo.", link };
+      if (!r || !r.itens.length) return { ok: false, motivo: "A busca da Shopee não mostrou produtos (talvez peça login).", link };
+      const itens = r.itens;
+      const topS = [...itens].sort((a, b) => (b.vendas || 0) - (a.vendas || 0)).slice(0, 10);
+      const envio = [...new Map([...itens.slice(0, 10), ...topS].map((x) => [x.url || x.titulo, x])).values()];
+      return { ok: true, termo: t, link, itens: envio, ...resumo(itens), fonte: "busca da Shopee aberta no seu Chrome", vendasMetodo: "“vendidos” mostrado pela Shopee (arredondado)" };
+    } catch (e) { return { ok: false, motivo: "Não consegui abrir a Shopee: " + e.message, link }; }
   }
 
   async function buscar(termo, pular) {
@@ -111,7 +150,8 @@
     await dorme(600);
     if (pular.includes("magalu")) out.magalu = { ok: false, motivo: "Magalu pausado nesta varredura (recusou antes).", link: "https://www.magazineluiza.com.br/busca/" + encodeURIComponent(limpaTermo(termo)) + "/" };
     else try { out.magalu = await magalu(termo); } catch (e) { out.magalu = { ok: false, motivo: "Magalu não respondeu: " + e.message }; }
-    out.shopee = await shopee(termo);
+    if (pular.includes("shopee")) out.shopee = { ok: false, motivo: "Shopee pausada nesta varredura (pediu login ou verificação).", link: "https://shopee.com.br/search?keyword=" + encodeURIComponent(limpaTermo(termo)) };
+    else out.shopee = await shopee(termo);
     out.quando = new Date().toISOString();
     return out;
   }
