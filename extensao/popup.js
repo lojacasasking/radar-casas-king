@@ -29,6 +29,8 @@
   document.querySelectorAll("[data-i]").forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); API.abrir(rec[+a.dataset.i].link || "/"); }));
   $("#pBase").value = o.radarBase || API.PADRAO;
   const fa = await chrome.storage.local.get("filaAuto"); $("#pFila").checked = fa.filaAuto !== false;
+  const au = await chrome.storage.local.get("autoAnalise"); $("#pAuto").checked = au.autoAnalise !== false;
+  $("#pAuto").onchange = () => chrome.storage.local.set({ autoAnalise: $("#pAuto").checked });
   $("#pFila").onchange = () => chrome.storage.local.set({ filaAuto: $("#pFila").checked });
   $("#pSalvarBase").onclick = async () => {
     const v = $("#pBase").value.trim().replace(/\/+$/, "");

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RADAR CASAS KING — Analisador de Marketplaces",
   "short_name": "Radar Casas King",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Analise anúncios do Mercado Livre na própria página e envie ao RADAR CASAS KING com um clique.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },

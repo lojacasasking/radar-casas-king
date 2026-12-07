@@ -45,6 +45,18 @@
     carregandoRadar = false;
     if (r.ok) { radar = r.dados; radarErro = null; } else { radar = null; radarErro = r; }
     desenha();
+    if (r.ok) autoAnalise(chave);
+  }
+  // abriu o painel num anúncio sem análise completa recente: começa sozinha (uma vez por anúncio)
+  const autoFeitos = new Set();
+  async function autoAnalise(chave) {
+    if (autoFeitos.has(chave) || (coleta && coleta.estado === "rodando")) return;
+    const rel = radar && radar.relatorio, ar = rel && rel.analiseRapida;
+    const fresca = ar && (ar.versao || 0) >= 3 && Date.now() - Date.parse(ar.quando) < 24 * 3600e3;
+    if (fresca) return;
+    const o = await chrome.storage.local.get("autoAnalise"); if (o.autoAnalise === false) return;
+    autoFeitos.add(chave);
+    enviar();
   }
   chrome.tabs.onActivated.addListener(() => { if (!new URLSearchParams(location.search).get("tab")) abaAtiva(); });
   chrome.tabs.onUpdated.addListener((id, ch) => { if (id === tabId && ch.url) setTimeout(abaAtiva, 900); });
@@ -151,6 +163,7 @@ ${periodo === "pers" ? `<div class="grid2" style="margin-bottom:8px"><div><label
     if (i) i.onchange = () => { pIni = i.value; desenha(); };
     if (f) f.onchange = () => { pFim = f.value; desenha(); };
     document.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => { grafico = b.dataset.g; desenha(); }));
+    const vb = $("#vBuscar"); if (vb) vb.onclick = enviar;
     document.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = () => { metricaV = b.dataset.mv; desenha(); }));
     ligaSessao();
   }
@@ -189,7 +202,8 @@ ${barrasDia(sd.dias, preco)}
     } else {
       const obs = AN.noPeriodo(obsTodas(), iv), est = AN.estimativaVendas(obs);
       diaHtml = est && est.unidades != null ? `<p><span class="big">~${est.unidades.toLocaleString("pt-BR")}</span> unidades em ${est.dias.toFixed(0)} dia(s) ${tag("est")}</p><p class="mut peq">Novas avaliações × proporção vendidos÷avaliações.</p>`
-        : `<p><b>Vendas diárias não disponíveis para este anúncio</b> ${tag("ind")}</p><p class="mut peq">Clique em <b>Analisar no Radar Casas King</b>: a análise completa lê as avaliações por data e monta as vendas por dia dos últimos meses (1 a 3 minutos).</p>`;
+        : coleta && coleta.estado === "rodando" ? `<p><b>Buscando as vendas por dia…</b> aparecem aqui em instantes.</p>`
+        : `<p><b>Vendas por dia ainda não buscadas para este anúncio</b> ${tag("ind")}</p><button id="vBuscar">Buscar vendas por dia agora</button><p class="mut peq">Lê as avaliações por data e monta as vendas dos últimos meses (1 a 3 minutos).</p>`;
     }
     const h = r && r.historico && Array.isArray(r.historico.meses) ? r.historico : null;
     return `${produtoTopo()}${coletaHtml()}<div class="card"><h3>Vendas por período</h3>${periodoHtml()}${diaHtml}</div>
