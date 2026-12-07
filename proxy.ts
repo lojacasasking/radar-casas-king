@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { COOKIE, expectedCookie } from "@/lib/auth";
 
 // Tudo exige login, menos a tela de login e as rotas com token próprio.
-const PUBLIC = ["/login", "/api/login", "/api/ingest", "/api/seed", "/api/cron/"];
+const PUBLIC = ["/login", "/api/login", "/api/ingest", "/api/cron/"];
 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
