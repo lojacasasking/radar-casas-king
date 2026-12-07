@@ -2,24 +2,67 @@
   "manifest_version": 3,
   "name": "RADAR CASAS KING — Analisador de Marketplaces",
   "short_name": "Radar Casas King",
-  "version": "0.4.1",
-  "description": "Analise anúncios do Mercado Livre na própria página e envie ao RADAR CASAS KING com um clique.",
+  "version": "0.5.0",
+  "description": "Analise anúncios do Mercado Livre e compare preços de catálogos de fornecedores no ML e na Amazon, enviando ao RADAR CASAS KING.",
   "minimum_chrome_version": "116",
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_title": "RADAR CASAS KING", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
-  "side_panel": { "default_path": "sidepanel.html" },
-  "background": { "service_worker": "background.js" },
-  "permissions": ["sidePanel", "contextMenus", "storage", "alarms"],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "RADAR CASAS KING",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "sidePanel",
+    "contextMenus",
+    "storage",
+    "alarms"
+  ],
   "host_permissions": [
     "https://*.mercadolivre.com.br/*",
-    "https://radar-casas-king.vercel.app/*"
+    "https://radar-casas-king.vercel.app/*",
+    "https://www.amazon.com.br/*",
+    "https://shopee.com.br/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://*.mercadolivre.com.br/*"],
-      "exclude_matches": ["https://click1.mercadolivre.com.br/*", "https://myaccount.mercadolivre.com.br/*", "https://vendedores.mercadolivre.com.br/*", "https://www.mercadolivre.com.br/checkout*", "https://www.mercadolivre.com.br/gz/*"],
-      "js": ["lib/adapters.js", "content/ml.js"],
+      "matches": [
+        "https://*.mercadolivre.com.br/*"
+      ],
+      "exclude_matches": [
+        "https://click1.mercadolivre.com.br/*",
+        "https://myaccount.mercadolivre.com.br/*",
+        "https://vendedores.mercadolivre.com.br/*",
+        "https://www.mercadolivre.com.br/checkout*",
+        "https://www.mercadolivre.com.br/gz/*"
+      ],
+      "js": [
+        "lib/adapters.js",
+        "content/ml.js"
+      ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://radar-casas-king.vercel.app/*"
+      ],
+      "js": [
+        "content/radar.js"
+      ],
+      "run_at": "document_start"
     }
   ]
 }

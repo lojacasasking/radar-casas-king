@@ -1,7 +1,7 @@
 /* RADAR CASAS KING — service worker: envia ao Radar, faz a análise completa (minutos) e processa a fila do site
    enquanto o Chrome estiver aberto. Uma análise por vez. */
 self.window = self; // lib/marketplaces.js grava em window.MARKETPLACES
-importScripts("lib/adapters.js", "lib/api.js", "lib/analise.js", "lib/marketplaces.js", "lib/coleta.js", "lib/minerador.js");
+importScripts("lib/adapters.js", "lib/api.js", "lib/analise.js", "lib/marketplaces.js", "lib/coleta.js", "lib/minerador.js", "lib/precos.js");
 const { idsDe, linkSuportado } = self.RCK_ADAPT;
 const API = self.RCK_API;
 const emAndamento = new Set(); // proteção contra cliques repetidos
@@ -135,6 +135,7 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
     })();
     return true;
   }
+  if (m.tipo === "precos") { self.RCK_PRECOS.buscar(m.termo).then(responder).catch((e) => responder({ erro: e.message })); return true; }
   if (m.tipo === "abrirRadar") { API.abrir(m.caminho); return false; }
   return false;
 });

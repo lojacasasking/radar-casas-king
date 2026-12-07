@@ -171,10 +171,61 @@
           else { cur = { x: it.x, x2: it.x + it.w, y: L.y, h: it.h, t: it.t }; blocos.push(cur); }
         }
       }
-      paginas.push({ linhas, blocos: blocos.map((b) => ({ ...b, t: b.t.replace(/\s+/g, " ").trim() })).filter((b) => b.t) });
+      let imagens = [];
+      try { imagens = await fotosDaPagina(P, pg); } catch (e) { imagens = []; }
+      paginas.push({ linhas, imagens, blocos: blocos.map((b) => ({ ...b, t: b.t.replace(/\s+/g, " ").trim() })).filter((b) => b.t) });
       pg.cleanup();
     }
     return paginas;
+  }
+  // fotos dos produtos: posição de cada imagem desenhada na página (lista de operações do PDF) + recorte da página renderizada
+  let totalFotos = 0;
+  async function fotosDaPagina(P, pg) {
+    if (totalFotos > 600) return [];
+    const ops = await pg.getOperatorList(), O = P.OPS;
+    const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+    let ctm = [1, 0, 0, 1, 0, 0]; const pilha = []; const caixas = [];
+    const vp1 = pg.getViewport({ scale: 1 }), areaPag = vp1.width * vp1.height;
+    for (let i = 0; i < ops.fnArray.length; i++) {
+      const fn = ops.fnArray[i], a = ops.argsArray[i];
+      if (fn === O.save) pilha.push(ctm);
+      else if (fn === O.restore) ctm = pilha.pop() || [1, 0, 0, 1, 0, 0];
+      else if (fn === O.transform) ctm = mul(ctm, a);
+      else if (fn === O.paintFormXObjectBegin) { pilha.push(ctm); if (a && a[0]) ctm = mul(ctm, a[0]); }
+      else if (fn === O.paintFormXObjectEnd) ctm = pilha.pop() || [1, 0, 0, 1, 0, 0];
+      else if (fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintImageXObjectRepeat) {
+        const xs = [ctm[4], ctm[0] + ctm[4], ctm[2] + ctm[4], ctm[0] + ctm[2] + ctm[4]], ys = [ctm[5], ctm[1] + ctm[5], ctm[3] + ctm[5], ctm[1] + ctm[3] + ctm[5]];
+        const b = { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+        const w = b.x2 - b.x1, h = b.y2 - b.y1;
+        if (w >= 25 && h >= 25 && w * h < areaPag * 0.6) caixas.push(b);
+      }
+    }
+    if (!caixas.length) return [];
+    const esc = Math.min(2, 1100 / vp1.width), vp = pg.getViewport({ scale: esc });
+    const cv = document.createElement("canvas"); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+    const out = [];
+    for (const b of caixas.slice(0, 80)) {
+      const r = vp.convertToViewportRectangle([b.x1, b.y1, b.x2, b.y2]);
+      const x = Math.max(0, Math.min(r[0], r[2])), y = Math.max(0, Math.min(r[1], r[3])), w = Math.min(cv.width - x, Math.abs(r[2] - r[0])), h = Math.min(cv.height - y, Math.abs(r[3] - r[1]));
+      if (w < 10 || h < 10) continue;
+      const k = Math.min(1, 160 / Math.max(w, h)), t = document.createElement("canvas"); t.width = Math.round(w * k); t.height = Math.round(h * k);
+      const cx = t.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, t.width, t.height); cx.drawImage(cv, x, y, w, h, 0, 0, t.width, t.height);
+      out.push({ ...b, foto: t.toDataURL("image/jpeg", 0.75) }); totalFotos++;
+    }
+    cv.width = cv.height = 0;
+    return out;
+  }
+  function fotoPara(pg, P) {
+    let melhor = null, dm = 1e9;
+    for (const I of pg.imagens || []) {
+      const ov = Math.min(P.x2, I.x2) - Math.max(P.x1, I.x1), mw = Math.min(P.x2 - P.x1, I.x2 - I.x1) || 1;
+      let d = null;
+      if (ov > 0.3 * mw && I.y1 >= P.yBot - 10 && I.y1 - P.yTop < 300) d = Math.max(0, I.y1 - P.yTop); // acima do nome
+      else if (I.x2 <= P.x1 + 10 && P.x1 - I.x2 < 250 && Math.min(P.yTop, I.y2) - Math.max(P.yBot, I.y1) > -10) d = P.x1 - I.x2; // à esquerda, mesma faixa
+      if (d != null && d < dm) { dm = d; melhor = I; }
+    }
+    return melhor ? melhor.foto : null;
   }
   // 1º tenta achar uma tabela (cabeçalho reconhecido); senão, modo catálogo: cada preço vira um produto com o texto logo acima/ao lado
   function rowsDoPDF(paginas) {
@@ -182,7 +233,10 @@
     for (const pg of paginas) for (const L of pg.linhas) {
       const cel = []; let cur = null;
       for (const it of L.itens) { if (cur && it.x - cur.x2 < Math.max(12, it.h * 1.5)) { cur.t += " " + it.t; cur.x2 = it.x + it.w; } else { cur = { x2: it.x + it.w, t: it.t }; cel.push(cur); } }
-      tab.push(cel.map((c) => c.t.replace(/\s+/g, " ").trim()));
+      const row = cel.map((c) => c.t.replace(/\s+/g, " ").trim());
+      const I = (pg.imagens || []).find((im) => L.y >= im.y1 - 6 && L.y <= im.y2 + 6);
+      if (I) row.foto = I.foto;
+      tab.push(row);
     }
     const hi = achaCabecalho(tab);
     const cab = tab[hi] || [];
@@ -193,21 +247,24 @@
       for (const b of pg.blocos) {
         const m = b.t.match(RE_PRECO); if (!m) continue;
         let nome = b.t.replace(m[0], "").replace(/R\$|por|apenas|cada|unid\.?|un\.?/gi, " ").replace(/\s+/g, " ").trim();
+        const P = { x1: b.x, x2: b.x2, yTop: b.y + b.h, yBot: b.y };
         if (nome.replace(/[^a-zà-ú]/gi, "").length < 4) {
           // texto acima (até ~4 linhas) que se sobrepõe na horizontal
           const acima = pg.blocos.filter((o) => o !== b && o.y > b.y && o.y - b.y < 70 && o.x < b.x2 + 40 && o.x2 > b.x - 40 && !RE_PRECO.test(o.t)).sort((a, c) => a.y - c.y).slice(0, 4).reverse();
           nome = acima.map((o) => o.t).join(" ").trim();
+          for (const o of acima) { P.x1 = Math.min(P.x1, o.x); P.x2 = Math.max(P.x2, o.x2); P.yTop = Math.max(P.yTop, o.y + o.h); }
         }
         if (!nome || nome.replace(/[^a-zà-ú]/gi, "").length < 3) continue;
         const cod = (nome.match(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*([A-Z0-9][\w\-./]*)/i) || [])[1] || "";
         if (cod) nome = nome.replace(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*[A-Z0-9][\w\-./]*/i, " ").replace(/\s+/g, " ").trim();
-        out.push([cod, nome.slice(0, 200), m[0]]);
+        const row = [cod, nome.slice(0, 200), m[0]]; const f = fotoPara(pg, P); if (f) row.foto = f;
+        out.push(row);
       }
     }
     return { rows: out, modo: "catalogo" };
   }
   async function lerArquivo(file, progresso) {
-    const nome = file.name.toLowerCase(); let rows;
+    const nome = file.name.toLowerCase(); let rows; totalFotos = 0;
     if (nome.endsWith(".pdf")) {
       const pgs = await textoPDF(file, progresso);
       const chars = pgs.reduce((s, p) => s + p.blocos.reduce((a, b) => a + b.t.length, 0), 0);
@@ -224,14 +281,69 @@
   }
   function itensDoScan() {
     const m = scan.mapa;
-    return scan.linhas.map((r, i) => { const g = (k) => (m[k] != null ? r[m[k]] : ""); return { i, codigo: String(g("codigo")), produto: String(g("produto")).trim(), marca: String(g("marca")), modelo: String(g("modelo")), ean: String(g("ean")), ncm: String(g("ncm")), preco: numBR(g("preco")), minimo: numBR(g("minimo")), unidade: String(g("unidade")), venda: scan.venda?.[i] ?? numBR(g("venda")) }; }).filter((x) => x.produto);
+    return scan.linhas.map((r, i) => { const g = (k) => (m[k] != null ? r[m[k]] : ""); return { i, foto: r.foto || null, codigo: String(g("codigo")), produto: String(g("produto")).trim(), marca: String(g("marca")), modelo: String(g("modelo")), ean: String(g("ean")), ncm: String(g("ncm")), preco: numBR(g("preco")), minimo: numBR(g("minimo")), unidade: String(g("unidade")), venda: scan.venda?.[i] ?? numBR(g("venda")) }; }).filter((x) => x.produto);
+  }
+  // canais escolhidos para começar (ML, Shopee, Amazon); cada um com o preço achado na comparação, se houver
+  function precosCanalScan(i) {
+    const pc = {}, r = (scan.precos || {})[i], man = (scan.manual || {})[i] || {};
+    const v = (c) => (man[c] != null ? man[c] : null); // só entra na conta o preço que você confirmou como o mesmo item
+    if (v("ml") != null) { pc.ml_classico = v("ml"); pc.ml_premium = v("ml"); }
+    if (v("amazon") != null) pc.amazon = v("amazon");
+    if (v("shopee") != null) pc.shopee = v("shopee");
+    return pc;
   }
   function melhorCanal(it) {
-    if (!it.preco || !it.venda || !window.RadarMulti) return null;
-    const ent = { preco: it.venda, custo: it.preco, freteCompra: 0, embalagem: 2, ads: 5, perdas: 2, alvo: 20, precoCanal: {}, freteManual: {} };
-    const rs = window.MARKETPLACES.map((mp) => window.RadarMulti._calcula(mp, ent, "b")).filter(Boolean);
-    const dem = rs.filter((r) => /^ml_|shopee/.test(r.mp.id)).sort((a, b) => b.margem - a.margem)[0];
-    return dem || rs.sort((a, b) => b.margem - a.margem)[0];
+    if (!it.preco || !window.RadarMulti) return null;
+    const pc = precosCanalScan(it.i);
+    if (!it.venda && !Object.keys(pc).length) return null;
+    const ent = { preco: it.venda || 0, custo: 0, freteCompra: 0, embalagem: 2, ads: 5, perdas: 2, alvo: 20, precoCanal: pc, freteManual: {} };
+    const rs = ["ml_classico", "ml_premium", "shopee", "amazon"].map((id) => window.MARKETPLACES.find((m) => m.id === id)).filter(Boolean)
+      .map((mp) => window.RadarMulti._calcula(mp, ent, "b")).filter(Boolean)
+      .map((r) => { const margem = r.margem - it.preco; return { ...r, margem, margemPct: r.preco ? margem / r.preco : null }; });
+    return rs.sort((a, b) => b.margem - a.margem)[0] || null;
+  }
+  /* ---------- comparação de preços (pela extensão, no Chrome do usuário) ---------- */
+  const extVersao = () => document.documentElement.dataset.rck || "";
+  let seqPedido = 0;
+  function pedirPrecos(termo) {
+    return new Promise((ok) => {
+      const id = "p" + ++seqPedido + "_" + Date.now();
+      const fim = (r) => { window.removeEventListener("message", ouvir); clearTimeout(t); ok(r); };
+      const ouvir = (e) => { if (e.source === window && e.data && e.data.rck === "resposta" && e.data.id === id) fim(e.data.r || { erro: "sem resposta" }); };
+      const t = setTimeout(() => fim({ erro: "A extensão demorou demais (60 s)." }), 60000);
+      window.addEventListener("message", ouvir);
+      window.postMessage({ rck: "pedido", id, termo }, location.origin);
+    });
+  }
+  const termoDe = (it) => [it.produto, it.marca, it.modelo].filter(Boolean).join(" ").slice(0, 90);
+  async function comparar(i, botao) {
+    const it = itensDoScan().find((x) => x.i === i); if (!it) return;
+    if (!extVersao()) { $("#scMsg").textContent = "Instale ou atualize a extensão do Chrome (0.5.0+) e recarregue a página."; return; }
+    if (botao) { botao.disabled = true; botao.textContent = "Buscando…"; }
+    const r = await pedirPrecos(termoDe(it));
+    scan.precos = scan.precos || {}; scan.precos[i] = r;
+    desenhaScan();
+  }
+  function painelCanal(nome, c, i, chave) {
+    const man = ((scan.manual || {})[i] || {})[chave];
+    const campo = `<div style="margin-top:6px"><label class="mut" style="font-size:12px">Preço que você viu (R$) <input data-man="${i}:${chave}" type="number" step="0.01" style="width:90px" value="${man ?? ""}"></label></div>`;
+    if (!c) return "";
+    if (!c.ok) return `<div class="cmp-canal"><b>${nome}</b> <span class="tag n">não lido</span><p class="mut" style="margin:4px 0">${esc(c.motivo || "")}</p>${c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">Abrir busca</a>` : ""}${campo}</div>`;
+    const mv = c.maisVendido;
+    // o mais vendido entra sempre primeiro (mesmo que esteja longe na busca)
+    const lista = (c.itens || []).slice(0, 6);
+    if (mv && !lista.some((x) => x.url === mv.url)) lista.unshift(mv); else if (mv) lista.sort((a, b) => (b.url === mv.url) - (a.url === mv.url));
+    const cards = lista.map((x) => `<div class="cmp-card${mv && x.url === mv.url ? " mv" : ""}">${mv && x.url === mv.url ? '<span class="tag e" style="align-self:flex-start">mais vendido</span>' : ""}<a href="${esc(x.url || c.link)}" target="_blank" rel="noopener" title="${esc(x.titulo)}" style="color:inherit;text-decoration:none;display:flex;flex-direction:column;gap:2px">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sem">sem foto</span>'}<b>${brl(x.preco)}</b><span>${esc(x.vendasTxt || "vendas não exibidas")}</span><small>${esc((x.titulo || "").slice(0, 70))}</small></a>${x.preco != null ? `<button class="sec" data-usar="${i}:${chave}:${x.preco}" style="min-height:28px;padding:2px 6px;font-size:12px;margin-top:4px">É o mesmo: usar</button>` : ""}</div>`).join("");
+    return `<div class="cmp-canal"><b>${nome}</b> <span class="tag c">observado</span>
+<p style="margin:4px 0">${mv ? `Vendedor que mais vendeu na busca: <b>${brl(mv.preco)}</b> · ${esc(mv.vendasTxt || "")}${mv.vendedor ? " · " + esc(mv.vendedor) : ""}<br><span class="mut">Confira na foto se é o mesmo item (kit, medida, marca). Se não for, clique em “É o mesmo: usar” no anúncio certo.</span>` : "Nenhum anúncio mostra vendas"}<br><span class="mut">Faixa ${brl(c.min)} a ${brl(c.max)} · mediana ${brl(c.mediana)} · busca “${esc(c.termo)}”</span></p>
+<div class="cmp-cards">${cards}</div>${campo}</div>`;
+  }
+  function blocoComparacao(it) {
+    const r = (scan.precos || {})[it.i];
+    if (!r) return "";
+    if (r.erro) return `<tr class="cmp"><td colspan="8" data-l=""><span class="tag n">erro</span> ${esc(r.erro)}</td></tr>`;
+    return `<tr class="cmp"><td colspan="8" data-l=""><div class="cmp-grid">${it.foto ? `<div class="cmp-canal" style="flex:0 0 150px"><b>Fornecedor</b><img src="${it.foto}" alt="" style="width:140px;height:140px;object-fit:contain;background:#fff;border-radius:8px;display:block;margin-top:6px"><span class="mut">${brl(it.preco)}</span></div>` : ""}${painelCanal("Mercado Livre", r.ml, it.i, "ml")}${painelCanal("Shopee", r.shopee, it.i, "shopee")}${painelCanal("Amazon", r.amazon, it.i, "amazon")}</div>
+<p class="mut" style="margin:6px 0 0">Compare a foto, a marca, a medida e a quantidade do kit antes de usar o preço. Lido em ${new Date(r.quando || Date.now()).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.</p></td></tr>`;
   }
   function desenhaScan() {
     const el = $("#scResultado"); if (!scan.cab.length) { el.innerHTML = ""; return; }
@@ -239,28 +351,40 @@
     const avancado = document.body.classList.contains("avancado");
     const mapaHTML = `<details class="sec" ${avancado ? "open" : ""}><summary>Colunas reconhecidas (corrija se algo estiver errado)</summary><div><div class="calc">${CAMPOS.map(([k, t]) => `<div><label class="mut" for="mp_${k}">${esc(t)}</label><select id="mp_${k}" data-map="${k}" style="width:100%"><option value="">(não tem)</option>${scan.cab.map((c, i) => `<option value="${i}" ${scan.mapa[k] === i ? "selected" : ""}>${esc(c || "coluna " + (i + 1))}</option>`).join("")}</select></div>`).join("")}</div></div></details>`;
     const comMargem = itens.map((it) => ({ it, b: melhorCanal(it) }));
-    const ord = [...comMargem].sort((a, b) => (b.b ? b.b.margemPct : -9) - (a.b ? a.b.margemPct : -9));
+    const ord = comMargem; // ordem do catálogo (não pula de lugar quando chegam os preços)
     el.innerHTML = `${mapaHTML}
 ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class="mut" style="margin:10px 0 0"><span class="tag e">lido do PDF</span> Catálogo sem tabela: cada preço encontrado virou um produto, com o texto que está logo acima ou ao lado. Confira nome e preço antes de usar.</p>' : ""}
 <p style="margin:14px 0 6px"><b>${itens.length} produtos lidos</b> de ${esc(scan.arquivo)}. Revise os dados abaixo: preço de compra e mínimo vêm do arquivo do fornecedor; preço de venda você preenche (ou pesquisa nos links).</p>
-<div class="toolbar"><button id="scSalvar">Salvar catálogo</button><button class="sec" id="scExport">Exportar resultado (CSV)</button><span class="mut" id="scMsg"></span></div>
-<div class="card scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Compra</th><th class="n">Mínimo</th><th class="n">Venda esperada</th><th>Melhor canal (base, 20%)</th><th>Pesquisar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
+<div class="toolbar"><button id="scLote">🔎 Comparar preços dos próximos 10</button><button class="sec" id="scSalvar">Salvar catálogo</button><button class="sec" id="scExport">Exportar resultado (CSV)</button><span class="mut" id="scMsg"></span></div>
+<p class="mut" style="margin:4px 0 8px">“Comparar preços” busca o mesmo item no Mercado Livre e na Amazon pela extensão do Chrome (no seu navegador) e mostra fotos, preços e o vendedor que mais vendeu. ${extVersao() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão não encontrada</span> instale ou atualize em <a href="#extensao">Extensão do Chrome</a> (versão 0.5.0 ou mais nova) e recarregue esta página.`}</p>
+<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Compra</th><th class="n">Mínimo</th><th class="n">Venda esperada</th><th>Melhor canal (base, 20%)</th><th>Comparar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
 <td class="n">${brl(it.preco)}</td><td class="n">${it.minimo ?? "—"} ${esc(it.unidade)}</td>
 <td class="n"><input data-venda="${it.i}" type="number" step="0.01" style="width:96px" value="${it.venda ?? ""}" placeholder="R$" aria-label="Preço de venda esperado"></td>
-<td>${b ? `<b style="color:${b.margemPct >= 0.2 ? "var(--ok)" : b.margem >= 0 ? "var(--est)" : "var(--bad)"}">${esc(b.mp.nome)}: ${brl(b.margem)} (${(b.margemPct * 100).toFixed(1).replace(".", ",")}%)</b><br><span class="mut">pagar no máx. ${brl(b.pagarMax)}</span>` : `<span class="mut">${it.preco ? "falta preço de venda" : "falta preço de compra"}</span>`}</td>
-<td><a href="https://lista.mercadolivre.com.br/${encodeURIComponent(it.produto.slice(0, 60))}" target="_blank" rel="noopener">ML</a> · <a href="https://shopee.com.br/search?keyword=${encodeURIComponent(it.produto.slice(0, 60))}" target="_blank" rel="noopener">Shopee</a></td>
-<td><button class="sec" data-funil="${it.i}" style="min-height:32px;padding:4px 10px;font-size:13px">Investigar</button></td></tr>`).join("")}</tbody></table></div>
+<td>${b ? `<b style="color:${b.margemPct >= 0.2 ? "var(--ok)" : b.margem >= 0 ? "var(--est)" : "var(--bad)"}">${esc(b.mp.nome)}: ${brl(b.margem)} (${(b.margemPct * 100).toFixed(1).replace(".", ",")}%)</b><br><span class="mut">vendendo a ${brl(b.preco)} · pagar no máx. ${brl(b.pagarMax)}</span>` : `<span class="mut">${it.preco ? "falta preço de venda" : "falta preço de compra"}</span>`}</td>
+<td><button data-cmp="${it.i}" style="min-height:32px;padding:4px 10px;font-size:13px">${(scan.precos || {})[it.i] ? "Comparar de novo" : "Comparar preços"}</button></td>
+<td><button class="sec" data-funil="${it.i}" style="min-height:32px;padding:4px 10px;font-size:13px">Investigar</button></td></tr>${blocoComparacao(it)}`).join("")}</tbody></table></div>
 <p class="mut">Margem calculada com embalagem R$ 2, publicidade 5% e perdas 2%, no canal com dado de demanda (ML/Shopee) quando houver. Nenhum produto foi associado a anúncio automaticamente: use os links para conferir se é o mesmo item (marca, modelo, quantidade).</p>`;
     el.querySelectorAll("[data-map]").forEach((s) => (s.onchange = () => { const v = s.value; if (v === "") delete scan.mapa[s.dataset.map]; else scan.mapa[s.dataset.map] = +v; desenhaScan(); }));
     el.querySelectorAll("[data-venda]").forEach((inp) => (inp.onchange = () => { scan.venda = scan.venda || {}; scan.venda[inp.dataset.venda] = numBR(inp.value); desenhaScan(); }));
+    el.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => comparar(+b.dataset.cmp, b)));
+    el.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = () => { const [i, c, v] = b.dataset.usar.split(":"); scan.manual = scan.manual || {}; scan.manual[i] = scan.manual[i] || {}; scan.manual[i][c] = +v;
+      if (c === "ml") { scan.venda = scan.venda || {}; scan.venda[i] = +v; } desenhaScan(); }));
+    el.querySelectorAll("[data-man]").forEach((inp) => (inp.onchange = () => { const [i, c] = inp.dataset.man.split(":"); scan.manual = scan.manual || {}; scan.manual[i] = scan.manual[i] || {}; const v = numBR(inp.value); if (v == null) delete scan.manual[i][c]; else scan.manual[i][c] = v; desenhaScan(); }));
+    $("#scLote").onclick = async () => {
+      if (!extVersao()) { $("#scMsg").textContent = "Instale ou atualize a extensão do Chrome (0.5.0+) e recarregue a página."; return; }
+      const fila = itensDoScan().filter((x) => !(scan.precos || {})[x.i]).slice(0, 10);
+      if (!fila.length) { $("#scMsg").textContent = "Todos já comparados."; return; }
+      for (let k = 0; k < fila.length; k++) { $("#scMsg").textContent = `Comparando ${k + 1} de ${fila.length}…`; await comparar(fila[k].i, null); await new Promise((r) => setTimeout(r, 1500)); }
+      $("#scMsg").textContent = "Comparação concluída.";
+    };
     el.querySelectorAll("[data-funil]").forEach((b) => (b.onclick = async () => { const it = itens.find((x) => x.i === +b.dataset.funil);
       await mudarEstado("c:" + (scan.fornecedor || scan.arquivo) + ":" + (it.codigo || it.produto), { titulo: it.produto, origem: "Catálogo " + (scan.fornecedor || scan.arquivo), custo: it.preco, minimo: it.minimo, ean: it.ean }, "Em investigação", "veio do scanner de catálogos");
       b.textContent = "No funil ✓"; b.disabled = true; }));
     $("#scSalvar").onclick = async () => { try { const c = await ler("catalogos"); c.lista = c.lista || [];
-      const id = "cat" + Date.now(); c.lista.unshift({ id, fornecedor: scan.fornecedor || "", arquivo: scan.arquivo, data: hoje(), itens: itensDoScan() });
+      const id = "cat" + Date.now(); c.lista.unshift({ id, fornecedor: scan.fornecedor || "", arquivo: scan.arquivo, data: hoje(), itens: itensDoScan().map(({ foto, i, ...x }) => x) }); // fotos ficam fora (pesadas)
       c.lista = c.lista.slice(0, 20); await salvar("catalogos", c); $("#scMsg").textContent = "Catálogo salvo."; listaSalvos(); } catch (e) { $("#scMsg").textContent = "Não consegui salvar (arquivo grande demais?)."; } };
-    $("#scExport").onclick = () => baixarCSV(`catalogo-${(scan.fornecedor || "fornecedor").replace(/\W+/g, "-")}.csv`, ["Produto", "Código", "Marca", "Modelo", "EAN", "NCM (informado)", "Compra (R$)", "Mínimo", "Venda esperada (R$)", "Melhor canal", "Margem (R$)", "Margem %", "Pagar no máx. (R$)"],
-      ord.map(({ it, b }) => [it.produto, it.codigo, it.marca, it.modelo, it.ean, it.ncm, it.preco, it.minimo, it.venda, b ? b.mp.nome : "", b ? Math.round(b.margem * 100) / 100 : "", b ? Math.round(b.margemPct * 1000) / 10 : "", b ? Math.round(b.pagarMax * 100) / 100 : ""]));
+    $("#scExport").onclick = () => baixarCSV(`catalogo-${(scan.fornecedor || "fornecedor").replace(/\W+/g, "-")}.csv`, ["Produto", "Código", "Marca", "Modelo", "EAN", "NCM (informado)", "Compra (R$)", "Mínimo", "Venda esperada (R$)", "Melhor canal", "Margem (R$)", "Margem %", "Pagar no máx. (R$)", "ML mais vendido (R$)", "ML vendidos", "Amazon mais vendido (R$)", "Amazon compras/mês"],
+      ord.map(({ it, b }) => [it.produto, it.codigo, it.marca, it.modelo, it.ean, it.ncm, it.preco, it.minimo, it.venda, b ? b.mp.nome : "", b ? Math.round(b.margem * 100) / 100 : "", b ? Math.round(b.margemPct * 1000) / 10 : "", b ? Math.round(b.pagarMax * 100) / 100 : "", ...["ml", "amazon"].flatMap((c) => { const r = ((scan.precos || {})[it.i] || {})[c]; const mv = r && r.ok && r.maisVendido; return [mv ? mv.preco : "", mv ? mv.vendasTxt || "" : ""]; })]));
   }
   async function listaSalvos() {
     const c = await ler("catalogos"); const l = c.lista || []; const el = $("#scSalvos"); if (!el) return;
