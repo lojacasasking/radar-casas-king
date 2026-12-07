@@ -63,7 +63,9 @@ async function tarefa(f: R, st: R, cfg: R, token: string | null) {
     const d = data.dados as R;
     const r = await reavaliar(d);
     if (!r.ok) { soma(st, "aguardando"); anota(st, `Sem dados novos para "${String(d.titulo || f.id).slice(0, 50)}": ${r.motivo}`); st.erros.ml_avaliacoes = { quando: Date.now(), msg: r.motivo }; return; }
-    const novo: R = { ...d, ...r.novo, dores: r.dores, tendencia: r.tendencia, servidor: { reavaliado: new Date().toISOString(), paginas: r.paginas, aviso: r.aviso, metodo: "Reavaliado pelo Minerador no servidor com as avaliações públicas do anúncio (sem Chrome)." } };
+    // controle de versão: guarda o histórico anterior antes de trocar pela estimativa nova (até 5 versões)
+    const versoes = r.novo?.historico && d.historico ? [{ quando: new Date().toISOString(), historico: d.historico, vendasDiarias: d.vendasDiarias ?? null }, ...((d.versoesHistorico || []) as R[])].slice(0, 5) : d.versoesHistorico;
+    const novo: R = { ...d, ...r.novo, versoesHistorico: versoes, dores: r.dores, tendencia: r.tendencia, servidor: { reavaliado: new Date().toISOString(), paginas: r.paginas, aviso: r.aviso, metodo: "Reavaliado pelo Minerador no servidor com as avaliações públicas do anúncio (sem Chrome)." } };
     const n = calcNota(novo); novo.nota = n.nota; novo.notaConfianca = n.confianca;
     const { error } = await db().from("relatorios").update({ dados: novo, atualizado: new Date().toISOString() }).eq("id", f.id);
     if (error) throw new Error(error.message);
@@ -121,6 +123,15 @@ export async function rodarCiclo(origem: "agendador" | "manual") {
     await db().from("coletas").insert({ origem: "minerador-ciclo", resultado: { origem, inicio: new Date(inicio).toISOString(), duracaoSeg: st.ultimoCiclo.duracaoSeg, tarefas: feitas, fila: fila.length } });
     return { ok: true, rodou: true, tarefas: feitas, fila: fila.length, duracaoSeg: st.ultimoCiclo.duracaoSeg };
   } finally { await soltaTrava(id); }
+}
+
+// Chave própria do agendador: fica só no banco (o comando agendado lê dela), nunca em arquivo ou tela.
+export async function chaveAgendador(criar: boolean) {
+  const v = await ler("agendador_token");
+  if (v?.token || !criar) return (v?.token as string) || null;
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(24))).map((b) => b.toString(16).padStart(2, "0")).join("");
+  await grava("agendador_token", { token, criado: new Date().toISOString() });
+  return token;
 }
 
 export async function testarFontesAgora() {

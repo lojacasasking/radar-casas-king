@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { idsDe, urlSegura } from "@/lib/produto";
 import { montaRelatorio, gravaRelatorio } from "@/lib/salvar";
-import { rodarCiclo, estadoServidor, testarFontesAgora, INTERVALO_MIN } from "@/lib/ciclo";
+import { rodarCiclo, estadoServidor, testarFontesAgora, INTERVALO_MIN, chaveAgendador } from "@/lib/ciclo";
 import { tokenML } from "@/lib/ml";
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -58,6 +58,7 @@ export async function POST(req: Request) {
       novo.notaMin = Math.max(50, Math.min(100, Number(novo.notaMin) || 76));
       if (!Array.isArray(novo.categorias)) novo.categorias = PADRAO.categorias;
       novo.categorias = novo.categorias.filter((c: unknown) => typeof c === "string" && /^MLB\d{3,9}$/.test(c)).slice(0, 40);
+      if (novo.ligado) await chaveAgendador(true); // prepara a chave do agendador ao ligar
       const { error } = await db().from("config").upsert({ chave: "minerador", valor: novo });
       if (error) throw new Error(error.message);
       return NextResponse.json({ ok: true, cfg: novo });
