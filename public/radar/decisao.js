@@ -308,6 +308,19 @@
     return out.sort((x, y) => y.margem - x.margem);
   }
   const melhorCanal = (it) => canaisScan(it)[0] || null;
+  /* ---------- guarda no próprio navegador (IndexedDB): fotos e o catálogo aberto, para não perder ao recarregar ---------- */
+  function idb() { return new Promise((ok, err) => { const r = indexedDB.open("rck-scanner", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => err(r.error); }); }
+  async function idbPut(k, v) { try { const d = await idb(); await new Promise((ok, err) => { const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = ok; t.onerror = () => err(t.error); }); } catch (e) {} }
+  async function idbGet(k) { try { const d = await idb(); return await new Promise((ok) => { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+  let tAtual = null;
+  function salvaAtual() {
+    clearTimeout(tAtual);
+    tAtual = setTimeout(() => { if (!scan.cab.length) return; const { linhas, ...resto } = scan; idbPut("atual", { ...resto, linhas: linhas.map((r) => [...r]), fotos: linhas.map((r) => r.foto || null) }); }, 400);
+  }
+  function restaura(v) {
+    const linhas = (v.linhas || []).map((r, k) => { const a = [...r]; if (v.fotos && v.fotos[k]) a.foto = v.fotos[k]; return a; });
+    const { fotos, ...resto } = v; scan = { ...resto, linhas };
+  }
   /* ---------- comparação de preços (pela extensão, no Chrome do usuário) ---------- */
   const extVersao = () => document.documentElement.dataset.rck || "";
   let seqPedido = 0;
@@ -358,6 +371,7 @@
   }
   function desenhaScan() {
     const el = $("#scResultado"); if (!scan.cab.length) { el.innerHTML = ""; return; }
+    salvaAtual();
     const itens = itensDoScan();
     const avancado = document.body.classList.contains("avancado");
     const mapaHTML = `<details class="sec" ${avancado ? "open" : ""}><summary>Colunas reconhecidas (corrija se algo estiver errado)</summary><div><div class="calc">${CAMPOS.map(([k, t]) => `<div><label class="mut" for="mp_${k}">${esc(t)}</label><select id="mp_${k}" data-map="${k}" style="width:100%"><option value="">(não tem)</option>${scan.cab.map((c, i) => `<option value="${i}" ${scan.mapa[k] === i ? "selected" : ""}>${esc(c || "coluna " + (i + 1))}</option>`).join("")}</select></div>`).join("")}</div></div></details>`;
@@ -393,7 +407,9 @@ ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class=
       await mudarEstado("c:" + (scan.fornecedor || scan.arquivo) + ":" + (it.codigo || it.produto), { titulo: it.produto, origem: "Catálogo " + (scan.fornecedor || scan.arquivo), custo: it.preco, minimo: it.minimo, ean: it.ean }, "Em investigação", "veio do scanner de catálogos");
       b.textContent = "No funil ✓"; b.disabled = true; }));
     $("#scSalvar").onclick = async () => { try { const c = await ler("catalogos"); c.lista = c.lista || [];
-      const id = "cat" + Date.now(); c.lista.unshift({ id, fornecedor: scan.fornecedor || "", arquivo: scan.arquivo, data: hoje(), itens: itensDoScan().map(({ foto, i, ...x }) => x) }); // fotos ficam fora (pesadas)
+      const id = "cat" + Date.now(), its = itensDoScan();
+      c.lista.unshift({ id, fornecedor: scan.fornecedor || "", arquivo: scan.arquivo, data: hoje(), itens: its.map(({ foto, i, ...x }) => ({ ...x, manual: (scan.manual || {})[i] || undefined })) });
+      await idbPut("fotos:" + id, its.map((x) => x.foto || null)); // fotos ficam neste navegador (pesadas para o banco)
       c.lista = c.lista.slice(0, 20); await salvar("catalogos", c); $("#scMsg").textContent = "Catálogo salvo."; listaSalvos(); } catch (e) { $("#scMsg").textContent = "Não consegui salvar (arquivo grande demais?)."; } };
     $("#scExport").onclick = () => baixarCSV(`catalogo-${(scan.fornecedor || "fornecedor").replace(/\W+/g, "-")}.csv`, ["Produto", "Código", "Marca", "Modelo", "EAN", "NCM (informado)", "Compra (R$)", "Mínimo", "Venda esperada (R$)", "Melhor canal", "Margem (R$)", "Margem %", "Pagar no máx. (R$)", "ML mais vendido (R$)", "ML vendidos", "Amazon mais vendido (R$)", "Amazon compras/mês"],
       ord.map(({ it, b }) => [it.produto, it.codigo, it.marca, it.modelo, it.ean, it.ncm, it.preco, it.minimo, it.venda, b ? b.mp.nome : "", b ? Math.round(b.margem * 100) / 100 : "", b ? Math.round(b.margemPct * 1000) / 10 : "", b ? Math.round(b.pagarMax * 100) / 100 : "", ...["ml", "amazon"].flatMap((c) => { const r = ((scan.precos || {})[it.i] || {})[c]; const mv = r && r.ok && r.maisVendido; return [mv ? mv.preco : "", mv ? mv.vendasTxt || "" : ""]; })]));
@@ -401,9 +417,11 @@ ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class=
   async function listaSalvos() {
     const c = await ler("catalogos"); const l = c.lista || []; const el = $("#scSalvos"); if (!el) return;
     el.innerHTML = l.length ? `<h3 style="margin-top:20px">Catálogos salvos</h3>${l.map((x) => `<div class="chip" style="margin:4px 6px 0 0;display:inline-flex;gap:6px;align-items:center">${esc(x.fornecedor || x.arquivo)} · ${x.itens.length} itens · ${esc(x.data)} <button class="sec" data-abrir="${esc(x.id)}" style="min-height:26px;padding:0 8px;font-size:12px">abrir</button></div>`).join("")}` : "";
-    el.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = () => { const x = l.find((y) => y.id === b.dataset.abrir);
+    el.querySelectorAll("[data-abrir]").forEach((b) => (b.onclick = async () => { const x = l.find((y) => y.id === b.dataset.abrir);
       const cab = CAMPOS.map(([, t]) => t); const keys = CAMPOS.map(([k]) => k);
-      scan = { cab, mapa: Object.fromEntries(keys.map((k, i) => [k, i])), linhas: x.itens.map((it) => keys.map((k) => it[k] ?? "")), fornecedor: x.fornecedor, arquivo: x.arquivo };
+      const fotos = (await idbGet("fotos:" + x.id)) || [];
+      const manual = {}; x.itens.forEach((it, k) => { if (it.manual) manual[k] = it.manual; });
+      scan = { cab, mapa: Object.fromEntries(keys.map((k, i) => [k, i])), linhas: x.itens.map((it, k) => { const a = keys.map((kk) => it[kk] ?? ""); if (fotos[k]) a.foto = fotos[k]; return a; }), fornecedor: x.fornecedor, arquivo: x.arquivo, manual };
       $("#scForn").value = x.fornecedor || ""; desenhaScan(); }));
   }
   function renderScanner() {
@@ -416,6 +434,7 @@ ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class=
 <p class="mut" style="margin:8px 0 0">O arquivo é lido só no seu navegador; nada é enviado a terceiros. PDF escaneado (foto da página, sem texto) não dá para ler aqui: mande no chat do projeto.</p></div>
 <div id="scResultado"></div><div id="scSalvos"></div>`;
     $("#scForn").oninput = (e) => (scan.fornecedor = e.target.value.trim());
+    idbGet("atual").then((v) => { if (v && v.cab && v.cab.length && !scan.cab.length) { restaura(v); $("#scForn").value = scan.fornecedor || ""; $("#scErro").textContent = `Continuando de onde você parou: ${scan.arquivo || "catálogo"}.`; desenhaScan(); } });
     let arquivo = null;
     $("#scArq").onchange = (e) => { arquivo = e.target.files[0] || null; $("#scIr").disabled = !arquivo;
       $("#scErro").textContent = arquivo ? `${arquivo.name} (${(arquivo.size / 1e6).toFixed(1).replace(".", ",")} MB). Clique em Começar análise.` : "Escolha o arquivo e clique em Começar análise."; };
