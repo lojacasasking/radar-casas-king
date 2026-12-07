@@ -87,6 +87,12 @@ export async function GET(req: Request) {
     const todos = await d.from("relatorios").select("id,atualizado,url:dados->url,item:dados->anuncio->itemId").order("atualizado").limit(300);
     return NextResponse.json({ srv: srv.data?.valor ?? null, relatorios: todos.data ?? [], cfg: cfg.data?.valor ?? null, status: st.data?.valor ?? null, analisados: col.data ?? [], ouro: rel.data ?? [], erros: [cfg.error, st.error, col.error, rel.error].filter(Boolean).map((e) => e!.message) });
   }
+  // última foto do monitor (para a coleta diária do Claude mesclar sem login)
+  if (new URL(req.url).searchParams.get("ver") === "monitor") {
+    const { data: m, error: e } = await db().from("monitor").select("dia, rotulo, rows").order("dia", { ascending: false }).limit(1).maybeSingle();
+    if (e) return NextResponse.json({ erro: e.message }, { status: 500 });
+    return NextResponse.json(m ?? {});
+  }
   const { data, error } = await db().from("pedidos").select("id, url, status, criado").eq("status", "na fila").order("criado");
   if (error) return NextResponse.json({ erro: error.message }, { status: 500 });
   return NextResponse.json(data);
