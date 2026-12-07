@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RADAR CASAS KING — Analisador de Marketplaces",
   "short_name": "Radar Casas King",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Analise anúncios do Mercado Livre e compare preços de catálogos de fornecedores no ML e na Amazon, enviando ao RADAR CASAS KING.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -35,7 +35,8 @@
     "https://*.mercadolivre.com.br/*",
     "https://radar-casas-king.vercel.app/*",
     "https://www.amazon.com.br/*",
-    "https://shopee.com.br/*"
+    "https://shopee.com.br/*",
+    "https://www.magazineluiza.com.br/*"
   ],
   "content_scripts": [
     {

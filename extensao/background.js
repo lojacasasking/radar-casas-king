@@ -135,7 +135,8 @@ chrome.runtime.onMessage.addListener((m, sender, responder) => {
     })();
     return true;
   }
-  if (m.tipo === "precos") { self.RCK_PRECOS.buscar(m.termo).then(responder).catch((e) => responder({ erro: e.message })); return true; }
+  if (m.tipo === "historico") { self.RCK_PRECOS.historico(m.itemId, m.vendidos, m.preco).then(responder).catch((e) => responder({ ok: false, motivo: e.message })); return true; }
+  if (m.tipo === "precos") { self.RCK_PRECOS.buscar(m.termo, m.pular).then(responder).catch((e) => responder({ erro: e.message })); return true; }
   if (m.tipo === "abrirRadar") { API.abrir(m.caminho); return false; }
   return false;
 });

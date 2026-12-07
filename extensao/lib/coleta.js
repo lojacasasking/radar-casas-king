@@ -153,5 +153,5 @@
     return dados;
   }
 
-  g.RCK_COLETA = { analisar, texto, lerAnuncioHtml, lerBuscaHtml, resumoBusca, termoBusca, montar };
+  g.RCK_COLETA = { analisar, avaliacoes, texto, lerAnuncioHtml, lerBuscaHtml, resumoBusca, termoBusca, montar };
 })(typeof self !== "undefined" ? self : globalThis);

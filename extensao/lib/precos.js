@@ -34,9 +34,17 @@
       return { pos: i + 1, titulo: tt ? tt.replace(/\\u002F/g, "/") : null, preco: typeof s.prc === "number" ? s.prc : null, vendas: typeof s.sales === "number" ? s.sales : null,
         vendasTxt: typeof s.sales === "number" ? "+" + s.sales.toLocaleString("pt-BR") + " vendidos" : null, nota: s.reviews_rating ?? null, ads: !!s.ads, full: s.ship_logistics === "full",
         oficial: !!s.official_store, vendedor: vend, foto: foto ? "https://http2.mlstatic.com/D_Q_NP_2X_" + foto + "-E.webp" : null,
-        url: s.item_id ? "https://produto.mercadolivre.com.br/" + s.item_id.replace(/^MLB/, "MLB-") : null };
+        itemId: s.item_id || null, url: s.item_id ? "https://produto.mercadolivre.com.br/" + s.item_id.replace(/^MLB/, "MLB-") : null };
     }).filter((x) => x.titulo);
-    return { ok: true, termo: t, link: url, itens: itens.slice(0, 8), ...resumo(itens), fonte: "1ª página da busca do Mercado Livre", vendasMetodo: "vendidos arredondados mostrados pelo ML" };
+    const total = (str.match(/"text":"([\d.]+) resultados?"/) || [])[1];
+    const pp = itens.length ? Math.round((100 * itens.filter((x) => x.ads).length) / itens.length) : null;
+    const ids = itens.filter((x) => x.url).map((x) => x.url.split("/").pop().replace("-", ""));
+    // lista curta enviada ao site: 12 primeiros + os 12 que mais vendem (para achar o mesmo item)
+    const top = [...itens].sort((a, b) => (b.vendas || 0) - (a.vendas || 0)).slice(0, 12);
+    const envio = [...new Map([...itens.slice(0, 12), ...top].map((x) => [x.url || x.titulo, x])).values()];
+    return { ok: true, termo: t, link: url, itens: envio, ...resumo(itens), anuncios: total ? +total.replace(/\./g, "") : null, pctPatrocinado: pp, lidos: itens.length,
+      vendem1000: itens.filter((x) => (x.vendas || 0) >= 1000).length, oficiais: itens.filter((x) => x.oficial).length, full: itens.filter((x) => x.full).length,
+      fonte: "1ª página da busca do Mercado Livre", vendasMetodo: "vendidos arredondados mostrados pelo ML" };
   }
 
   /* ---------- Amazon ---------- */
@@ -60,7 +68,30 @@
       const pat = /Patrocinado|sp-sponsored/i.test(p.slice(0, 4000));
       return { pos: i + 1, titulo: tt ? tt.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/^Patrocinado: ?/i, "").trim() : null, preco: num(pr), vendas, vendasTxt: cp ? cp[0].trim() : null, ads: pat, foto: img || null, url: asin ? "https://www.amazon.com.br/dp/" + asin : null };
     }).filter((x) => x.titulo);
-    return { ok: true, termo: t, link: url, itens: itens.slice(0, 8), ...resumo(itens), fonte: "1ª página da busca da Amazon", vendasMetodo: "“compras no mês passado” mostrado pela Amazon (nem todo produto mostra)" };
+    const topA = [...itens].sort((a, b) => (b.vendas || 0) - (a.vendas || 0)).slice(0, 10);
+    const envioA = [...new Map([...itens.slice(0, 10), ...topA].map((x) => [x.url || x.titulo, x])).values()];
+    return { ok: true, termo: t, link: url, itens: envioA, ...resumo(itens), fonte: "1ª página da busca da Amazon", vendasMetodo: "“compras no mês passado” mostrado pela Amazon (nem todo produto mostra)" };
+  }
+
+  /* ---------- Magalu (preço e avaliações; o Magalu não mostra vendas) ---------- */
+  async function magalu(termo) {
+    const t = limpaTermo(termo).toLowerCase();
+    const url = "https://www.magazineluiza.com.br/busca/" + encodeURIComponent(t).replace(/%20/g, "+") + "/";
+    const r = await texto(url);
+    const m = r.h.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    if (r.status !== 200 || !m) return { ok: false, motivo: "O Magalu recusou ou pediu verificação. Abra o link e confira.", link: url };
+    let its = [];
+    try { its = JSON.parse(m[1]).props.pageProps.data.search.items || []; } catch (e) { return { ok: false, motivo: "A página do Magalu mudou; não consegui ler.", link: url }; }
+    const itens = its.slice(0, 40).map((x, i) => {
+      const o = (x.offers || [])[0] || ((x.itemFallback || {}).offers || [])[0] || {};
+      const av = typeof x.reviewCount === "number" ? x.reviewCount : null;
+      return { pos: i + 1, titulo: x.title || null, preco: typeof o.price === "number" ? o.price : null, vendas: av, vendasTxt: av != null ? av.toLocaleString("pt-BR") + " avaliações" : null,
+        nota: x.reviewRating ?? null, ads: !!(x.ads && x.ads.sponsored), foto: x.image ? x.image.replace("{w}x{h}", "300x300") : null, url: x.path ? "https://www.magazineluiza.com.br" + x.path : null };
+    }).filter((x) => x.titulo);
+    if (!itens.length) return { ok: false, motivo: "A busca do Magalu não trouxe produtos.", link: url };
+    const topM = [...itens].sort((a, b) => (b.vendas || 0) - (a.vendas || 0)).slice(0, 10);
+    const envio = [...new Map([...itens.slice(0, 10), ...topM].map((x) => [x.url || x.titulo, x])).values()];
+    return { ok: true, termo: t, link: url, itens: envio, ...resumo(itens), fonte: "1ª página da busca do Magalu", vendasMetodo: "o Magalu não mostra vendas: “mais vendido” = mais avaliações" };
   }
 
   /* ---------- Shopee ---------- */
@@ -71,14 +102,27 @@
     return { ok: false, motivo: "A Shopee não libera a busca para leitura automática. Abra o link e confira; quando você tiver loja, a API oficial resolve.", link };
   }
 
-  async function buscar(termo) {
-    const out = {};
+  async function buscar(termo, pular) {
+    const out = {}; pular = pular || [];
     try { out.ml = await ml(termo); } catch (e) { out.ml = { ok: false, motivo: "Mercado Livre não respondeu: " + e.message }; }
     await dorme(600);
-    try { out.amazon = await amazon(termo); } catch (e) { out.amazon = { ok: false, motivo: "Amazon não respondeu: " + e.message, link: "https://www.amazon.com.br/s?k=" + encodeURIComponent(limpaTermo(termo)) }; }
+    if (pular.includes("amazon")) out.amazon = { ok: false, motivo: "Amazon pausada nesta varredura (pediu verificação antes).", link: "https://www.amazon.com.br/s?k=" + encodeURIComponent(limpaTermo(termo)) };
+    else try { out.amazon = await amazon(termo); } catch (e) { out.amazon = { ok: false, motivo: "Amazon não respondeu: " + e.message, link: "https://www.amazon.com.br/s?k=" + encodeURIComponent(limpaTermo(termo)) }; }
+    await dorme(600);
+    if (pular.includes("magalu")) out.magalu = { ok: false, motivo: "Magalu pausado nesta varredura (recusou antes).", link: "https://www.magazineluiza.com.br/busca/" + encodeURIComponent(limpaTermo(termo)) + "/" };
+    else try { out.magalu = await magalu(termo); } catch (e) { out.magalu = { ok: false, motivo: "Magalu não respondeu: " + e.message }; }
     out.shopee = await shopee(termo);
     out.quando = new Date().toISOString();
     return out;
   }
-  g.RCK_PRECOS = { buscar, ml, amazon, shopee, limpaTermo };
+  /* ---------- histórico de um anúncio do ML pelas avaliações (para ver se é sazonal ou vende todo mês) ---------- */
+  async function historico(itemId, vendidos, preco) {
+    if (!/^MLB\d+$/.test(itemId || "")) return { ok: false, motivo: "anúncio sem código" };
+    const C = g.RCK_COLETA, AN = g.RCK_AN;
+    const av = await C.avaliacoes(itemId);
+    if (!av.lista.length) return { ok: false, motivo: "sem avaliações com data" };
+    const h = AN.historicoPorAvaliacoes(av.lista, vendidos, preco, Date.now());
+    return { ok: !!h, itemId, meses: h ? h.meses : [], desde: h ? h.desde : null, tendencia: h ? h.tendencia : null, avaliacoes: av.lista.length, paginas: av.paginas, metodo: "ESTIMADO: distribuição mensal das avaliações do anúncio mais vendido, escalada aos vendidos." };
+  }
+  g.RCK_PRECOS = { buscar, ml, amazon, magalu, shopee, historico, limpaTermo };
 })(typeof self !== "undefined" ? self : window);

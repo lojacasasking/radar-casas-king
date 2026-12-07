@@ -5,7 +5,8 @@
     if (e.source !== window || !e.data || e.data.rck !== "pedido") return;
     const { id, termo } = e.data;
     try {
-      chrome.runtime.sendMessage({ tipo: "precos", termo: String(termo || "").slice(0, 200) }, (r) => {
+      const msg = e.data.tipo === "historico" ? { tipo: "historico", itemId: e.data.itemId, vendidos: e.data.vendidos, preco: e.data.preco } : { tipo: "precos", termo: String(termo || "").slice(0, 200), pular: Array.isArray(e.data.pular) ? e.data.pular : [] };
+      chrome.runtime.sendMessage(msg, (r) => {
         const erro = chrome.runtime.lastError;
         window.postMessage({ rck: "resposta", id, r: erro ? { erro: "A extensão não respondeu. Recarregue a página." } : r }, location.origin);
       });
