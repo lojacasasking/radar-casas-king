@@ -78,6 +78,12 @@ details.sec{background:var(--panel);border:1px solid var(--line);border-radius:1
 details.sec>summary{cursor:pointer;padding:14px 16px;font-weight:700;font-size:16px;list-style:none;display:flex;justify-content:space-between;gap:8px}
 details.sec>summary::after{content:"+";color:var(--gold);font-size:22px;line-height:1}details.sec[open]>summary::after{content:"–"}
 details.sec>div{padding:0 16px 16px}
+.fila{display:grid;gap:8px;margin-top:10px}.fl{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.fl-p{font-size:13.5px;margin-top:8px;padding:8px 10px;background:var(--bg);border-radius:8px}.fl-pm{display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:12.5px}
+.fl-t{font-weight:600;font-size:14px;overflow-wrap:anywhere}.fl-s{font-size:13px;color:var(--mut);margin-top:6px}
+.fl-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}.fl-bar span{font-size:11.5px;text-align:center;padding-top:7px;border-top:5px solid var(--line);color:var(--mut)}
+.fl-bar span.on{border-top-color:var(--gold);color:var(--ink);font-weight:600}.fl.pronto .fl-bar span.on{border-top-color:var(--ok)}.fl-bar span.x{border-top-color:var(--bad);color:var(--bad)}
+.fl-bar span.now{animation:pulsa 1.6s ease-in-out infinite}@keyframes pulsa{50%{border-top-color:#e8d48a}}@media (prefers-reduced-motion:reduce){.fl-bar span.now{animation:none}}
 .tag{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid currentColor;margin-left:6px;white-space:nowrap;font-weight:600}.tag.c{color:var(--ok)}.tag.e{color:var(--est)}.tag.n{color:var(--mut)}
 .tag.b{color:var(--bad)}
 .ci-card{display:flex;flex-direction:column;gap:8px;text-align:left;font:inherit;font-weight:400;color:var(--ink);background:var(--panel);border:1px solid var(--line);cursor:pointer;min-height:0}
@@ -119,7 +125,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 <p class="mut">Do maior para o menor potencial. Clique num produto para ver os detalhes.</p>
 <div class="legend" aria-label="Faixas da nota"><span class="fx f3">75–100 grande potencial</span><span class="fx f2">60–74 para analisar</span><span class="fx f1">40–59 razoável</span><span class="fx f0">0–39 ruim</span></div>
 <div class="card"><form class="novo" id="f"><input id="url" type="url" placeholder="Cole o link de um produto do Mercado Livre, Shopee ou Magalu" required aria-label="Link do produto"><button>Pedir análise</button></form>
-<div id="msg" class="mut" role="status"></div><div class="chips" id="queue"></div></div>
+<div id="msg" class="mut" role="status"></div><div id="queue"></div></div>
 <div class="toolbar" style="justify-content:flex-end"><button class="sec" id="expRank">Exportar para Excel (CSV)</button></div><div class="grid" id="grid"><div class="empty">Carregando…</div></div>
 </section>
 
@@ -329,8 +335,37 @@ const comp=AV.filter(r=>r[1]==='sim'||r[2]==='sim'),cnt=k=>comp.filter(r=>r[3]==
 /* ---------- dados ---------- */
 fetch('/api/monitor').then(r=>r.json()).then(v=>{mon=v.rows||[];$('#monmeta').textContent=`${mon.length} produtos acompanhados todo dia às 19h23 · última coleta ${v.data||''}. Venda/dia é estimada pela variação das avaliações.`;renderMon()}).catch(()=>{$('#moncount').textContent='Não consegui carregar o monitor.'});
 async function loadReports(){try{const r=await fetch('/api/relatorios');if(r.status===401){location.href='/login';return}reports=await r.json()||[];renderGrid();if(location.hash.startsWith('#p/'))route()}catch(e){$('#grid').innerHTML='<div class="empty">Não consegui carregar. Recarregue a página.</div>'}}
-async function loadQueue(){try{const v=await (await fetch('/api/pedidos')).json();$('#queue').innerHTML=(v||[]).map(p=>`<span class="chip">${esc(p.status)} · ${esc((p.url||'').replace(/^https:\/\/(www\.)?/,'').slice(0,40))}</span>`).join('')}catch(e){}}
+/* Fila com andamento: etapas, posição, próxima rodada (minuto :32) e aviso quando a rodada passou sem resposta. */
+let fila=[],filaT=null;const PREV={};
+async function pegaPrevia(p){if(PREV[p.id])return;PREV[p.id]={carregando:true};try{const r=await fetch('/api/previa?url='+encodeURIComponent(p.url));PREV[p.id]=r.ok?await r.json():{motivo:'Prévia indisponível agora.'}}catch(e){PREV[p.id]={motivo:'Prévia indisponível agora.'}}drawQueue()}
+function previaHtml(p){const v=PREV[p.id];if(!v)return'';if(v.carregando)return'<div class="fl-p mut">Buscando prévia…</div>';if(!v.previa)return`<div class="fl-p mut">${esc(v.motivo||'Prévia indisponível.')}</div>`;const o=v.previa.obs;let pm='';try{const mp=MARKETPLACES.find(m=>m.id==='ml_classico');const r=o.preco?RadarMulti._calcula(mp,{preco:o.preco,custo:0,freteCompra:0,embalagem:1,ads:5,perdas:2,alvo:20,precoCanal:{},freteManual:{}},'b'):null;if(r)pm=`<span>Pagar ao fornecedor no máx. <b>${brl(r.pagarMax)}</b> <span class="tag e">estimado</span></span>`}catch(e){}
+return `<div class="fl-p"><b>Prévia</b> <span class="tag c">observado</span> ${o.titulo?esc(o.titulo)+' · ':''}<b>${brl(o.preco)}</b>${o.precoOriginal?` <s class="mut">${brl(o.precoOriginal)}</s>`:''}${o.vendidos?' · '+esc(o.vendidos):''}${o.avaliacoes!=null?' · '+Number(o.avaliacoes).toLocaleString('pt-BR')+' avaliações':''}${o.nota?' · nota '+String(o.nota).replace('.',','):''}<div class="fl-pm">${pm}<span class="mut">${esc(v.previa.fonte)}, ${new Date(v.previa.quando).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Campo_Grande'})}. Conta: ML Clássico, 20% de margem, 5% anúncios, 2% perdas, R$ 1 embalagem. Nota, concorrência e histórico saem na análise completa.</span></div></div>`}
+const codML=u=>{const m=String(u||'').match(/MLBU-?\d{5,}|MLB-?\d{5,}/i);return m?m[0].toUpperCase().replace('-',''):null};
+function etapa(st){st=String(st||'').toLowerCase();if(/erro|falh/.test(st))return 'erro';if(/pront|feito|conclu|ok\b/.test(st))return 'pronto';if(/analis|process|coletan/.test(st))return 'analisando';return 'fila'}
+function proxRodada(agora){const d=new Date(agora);d.setSeconds(0,0);if(d.getMinutes()>=32)d.setHours(d.getHours()+1);d.setMinutes(32);return d}
+const hm=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Campo_Grande'});
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+function drawQueue(){const agora=Date.now(),pend=fila.filter(p=>['fila','analisando'].includes(etapa(p.status))).sort((a,b)=>Date.parse(a.criado)-Date.parse(b.criado));
+ const vis=fila.filter(p=>etapa(p.status)!=='pronto'||agora-Date.parse(p.criado)<36*3600e3).slice(0,6);
+ if(!vis.length){$('#queue').innerHTML='';return}
+ const PASSOS=['Recebido','Na fila','Analisando','Pronto'];
+ $('#queue').innerHTML='<div class="fila">'+vis.map(p=>{const e=etapa(p.status),env=Date.parse(p.criado),prox=proxRodada(agora),pos=pend.filter(x=>etapa(x.status)==='fila').indexOf(p)+1;
+  const nivel={fila:1,analisando:2,pronto:3,erro:1}[e];const cod=codML(p.url);const rel=e==='pronto'&&cod?reports.find(r=>codML(r.url)===cod):null;
+  const desdeRodada=new Date(agora).getMinutes()>=32?(new Date(agora).getMinutes()-32):null;
+  let txt;
+  if(e==='pronto')txt=rel?`Análise pronta. <a href="#p/${esc(rel.id)}">Abrir resultado</a>`:'Análise pronta. Ela aparece na lista abaixo.';
+  else if(e==='erro')txt=`Não deu para analisar: ${esc(p.status)}. Envie de novo ou confira o link.`;
+  else if(e==='analisando')txt='Analisando agora: coletando preços, vendas e concorrentes. Leva alguns minutos.';
+  else{const atrasado=agora-env>75*60000;
+   txt=(pos?`${pos}º na fila · `:'')+`próxima rodada às <b>${hm(prox)}</b> (faltam ${dur(prox-agora)})`+(desdeRodada!==null&&desdeRodada<15?' · rodada das '+hm(new Date(prox-3600e3))+' pode estar em andamento':'')+` · enviado há ${dur(agora-env)}`;
+   if(atrasado)txt+=`<br><span style="color:var(--bad)">Passou uma rodada sem resposta. A fila só anda com o computador ligado e o app Claude aberto.</span>`}
+  return `<div class="fl ${e}"><div class="fl-t">${esc((p.url||'').replace(/^https:\/\/(www\.|produto\.)?/,'').slice(0,60))}</div>
+<div class="fl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${nivel}" aria-valuetext="${PASSOS[nivel]}">${PASSOS.map((n,i)=>`<span class="${i<=nivel?(e==='erro'&&i===nivel?'x':'on'):''}${i===nivel&&e!=='pronto'&&e!=='erro'?' now':''}">${n}</span>`).join('')}</div>
+${e==='fila'||e==='analisando'?previaHtml(p):''}<div class="fl-s">${txt}</div></div>`}).join('')+'</div>';
+ pend.forEach(p=>pegaPrevia(p));
+ clearTimeout(filaT);filaT=setTimeout(pend.length?()=>{loadQueue()}:drawQueue,pend.length?60000:300000)}
+async function loadQueue(){try{const r=await fetch('/api/pedidos');if(!r.ok)return;const v=await r.json();const antes=fila.filter(p=>etapa(p.status)!=='pronto').map(p=>p.id);fila=v||[];if(fila.some(p=>antes.includes(p.id)&&etapa(p.status)==='pronto'))loadReports();drawQueue()}catch(e){}}
 loadReports().then(route);loadQueue();setInterval(()=>{loadReports();loadQueue()},120000);
 $('#f').addEventListener('submit',async e=>{e.preventDefault();const u=$('#url').value.trim();if(!/^https:\/\/([a-z0-9-]+\.)*(mercadolivre\.com\.br|shopee\.com\.br|magazineluiza\.com\.br)\//i.test(u)){$('#msg').textContent='Use um link do Mercado Livre, Shopee ou Magalu.';return}
-try{const r=await fetch('/api/pedidos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:u})});if(!r.ok)throw 0;$('#msg').textContent='Pedido na fila. A análise aparece aqui quando estiver pronta.';$('#url').value='';loadQueue()}catch(err){$('#msg').textContent='Não consegui salvar o pedido. Tente de novo.'}});
+try{const r=await fetch('/api/pedidos',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:u})});if(!r.ok)throw 0;$('#msg').textContent='Pedido recebido. Acompanhe o andamento abaixo.';$('#url').value='';loadQueue()}catch(err){$('#msg').textContent='Não consegui salvar o pedido. Tente de novo.'}});
 }</script></body></html>

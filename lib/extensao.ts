@@ -32,11 +32,11 @@ export async function historico(ids: Ids): Promise<Obs[]> {
       fonte: "Monitor diário do Radar", metodo: "Leitura da página pública do Mercado Livre", confianca: "observado" });
   }
   if (ids.chave) {
-    const col = await d.from("coletas").select("resultado, quando").eq("origem", "extensao").eq("resultado->>chave", ids.chave).order("quando", { ascending: true }).limit(2000);
+    const col = await d.from("coletas").select("origem, resultado, quando").in("origem", ["extensao", "previa"]).eq("resultado->>chave", ids.chave).order("quando", { ascending: true }).limit(2000);
     for (const c of col.data || []) {
       const o = c.resultado?.obs || {};
       out.push({ quando: c.quando, preco: typeof o.preco === "number" ? o.preco : null, precoOriginal: o.precoOriginal ?? null, vendidos: o.vendidos ?? null,
-        avaliacoes: o.avaliacoes ?? null, nota: o.nota ?? null, fonte: "Extensão RADAR CASAS KING", metodo: "Leitura da página aberta por você", confianca: "observado" });
+        avaliacoes: o.avaliacoes ?? null, nota: o.nota ?? null, fonte: c.origem === "previa" ? "Leitura da página pelo Radar" : "Extensão RADAR CASAS KING", metodo: c.origem === "previa" ? "Leitura única da página pública, a pedido" : "Leitura da página aberta por você", confianca: "observado" });
     }
   }
   return out.sort((a, b) => a.quando.localeCompare(b.quando));
