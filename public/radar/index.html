@@ -355,7 +355,7 @@ function drawQueue(){const agora=Date.now(),pend=fila.filter(p=>['fila','analisa
   let txt;
   if(e==='pronto')txt=rel?`Análise pronta. <a href="#p/${esc(rel.id)}">Abrir resultado</a>`:'Análise pronta. Ela aparece na lista abaixo.';
   else if(e==='erro')txt=`Não deu para analisar: ${esc(p.status)}. Envie de novo ou confira o link.`;
-  else if(e==='analisando')txt='Analisando agora: coletando preços, vendas e concorrentes. Leva alguns minutos.';
+  else if(e==='analisando'){const m=String(p.status).match(/\((\d)\/(\d)\)/);txt='Analisando agora'+(m?` · etapa ${m[1]} de ${m[2]}`:'')+': '+esc(String(p.status).replace(/^analisando:?\s*/i,'').replace(/\(\d\/\d\)/,'').trim()||'coletando preços, vendas e concorrentes')+'. Leva alguns minutos.'}
   else{const atrasado=agora-env>75*60000;
    txt=(pos?`${pos}º na fila · `:'')+`próxima rodada às <b>${hm(prox)}</b> (faltam ${dur(prox-agora)})`+(desdeRodada!==null&&desdeRodada<15?' · rodada das '+hm(new Date(prox-3600e3))+' pode estar em andamento':'')+` · enviado há ${dur(agora-env)}`;
    if(atrasado)txt+=`<br><span style="color:var(--bad)">Passou uma rodada sem resposta. A fila só anda com o computador ligado e o app Claude aberto.</span>`}
