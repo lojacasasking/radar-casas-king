@@ -141,13 +141,86 @@
     for (const [k, , re] of CAMPOS) { const i = cab.findIndex((c, j) => !usados.has(j) && re.test(String(c).trim())); if (i >= 0) { m[k] = i; usados.add(i); } }
     return m;
   }
-  async function lerArquivo(file) {
+  /* ---------- PDF: lê o texto no navegador (pdf.js hospedado no próprio Radar) ---------- */
+  let pdfjs = null;
+  async function carregaPDF() {
+    if (pdfjs) return pdfjs;
+    pdfjs = await import("/radar/pdfjs/pdf.min.js");
+    pdfjs.GlobalWorkerOptions.workerSrc = "/radar/pdfjs/pdf.worker.min.js";
+    return pdfjs;
+  }
+  const RE_PRECO = /(?:R\$\s*)?\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/;
+  // junta os pedaços de texto de cada página em linhas e "blocos" (separados por espaço grande na horizontal)
+  async function textoPDF(file, progresso) {
+    const P = await carregaPDF();
+    const doc = await P.getDocument({ data: await file.arrayBuffer() }).promise;
+    const paginas = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      if (progresso) progresso(n, doc.numPages);
+      const pg = await doc.getPage(n), tc = await pg.getTextContent();
+      const itens = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || 8, t: i.str }));
+      itens.sort((a, b) => b.y - a.y || a.x - b.x);
+      const linhas = [];
+      for (const it of itens) { const l = linhas.find((L) => Math.abs(L.y - it.y) <= Math.max(2, it.h * 0.4)); if (l) l.itens.push(it); else linhas.push({ y: it.y, itens: [it] }); }
+      const blocos = [];
+      for (const L of linhas) {
+        L.itens.sort((a, b) => a.x - b.x);
+        let cur = null;
+        for (const it of L.itens) {
+          if (cur && it.x - (cur.x2) < Math.max(12, it.h * 1.5)) { cur.t += (it.x - cur.x2 > 1 ? " " : "") + it.t; cur.x2 = it.x + it.w; }
+          else { cur = { x: it.x, x2: it.x + it.w, y: L.y, h: it.h, t: it.t }; blocos.push(cur); }
+        }
+      }
+      paginas.push({ linhas, blocos: blocos.map((b) => ({ ...b, t: b.t.replace(/\s+/g, " ").trim() })).filter((b) => b.t) });
+      pg.cleanup();
+    }
+    return paginas;
+  }
+  // 1º tenta achar uma tabela (cabeçalho reconhecido); senão, modo catálogo: cada preço vira um produto com o texto logo acima/ao lado
+  function rowsDoPDF(paginas) {
+    const tab = [];
+    for (const pg of paginas) for (const L of pg.linhas) {
+      const cel = []; let cur = null;
+      for (const it of L.itens) { if (cur && it.x - cur.x2 < Math.max(12, it.h * 1.5)) { cur.t += " " + it.t; cur.x2 = it.x + it.w; } else { cur = { x2: it.x + it.w, t: it.t }; cel.push(cur); } }
+      tab.push(cel.map((c) => c.t.replace(/\s+/g, " ").trim()));
+    }
+    const hi = achaCabecalho(tab);
+    const cab = tab[hi] || [];
+    const reconhecidos = CAMPOS.filter(([, , re]) => cab.some((c) => re.test(String(c).trim()))).length;
+    if (reconhecidos >= 2 && tab.slice(hi + 1).filter((r) => r.length >= 2 && r.some((c) => RE_PRECO.test(c))).length >= 3) return { rows: tab.slice(hi), modo: "tabela" };
+    const out = [["Código", "Produto", "Preço"]];
+    for (const pg of paginas) {
+      for (const b of pg.blocos) {
+        const m = b.t.match(RE_PRECO); if (!m) continue;
+        let nome = b.t.replace(m[0], "").replace(/R\$|por|apenas|cada|unid\.?|un\.?/gi, " ").replace(/\s+/g, " ").trim();
+        if (nome.replace(/[^a-zà-ú]/gi, "").length < 4) {
+          // texto acima (até ~4 linhas) que se sobrepõe na horizontal
+          const acima = pg.blocos.filter((o) => o !== b && o.y > b.y && o.y - b.y < 70 && o.x < b.x2 + 40 && o.x2 > b.x - 40 && !RE_PRECO.test(o.t)).sort((a, c) => a.y - c.y).slice(0, 4).reverse();
+          nome = acima.map((o) => o.t).join(" ").trim();
+        }
+        if (!nome || nome.replace(/[^a-zà-ú]/gi, "").length < 3) continue;
+        const cod = (nome.match(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*([A-Z0-9][\w\-./]*)/i) || [])[1] || "";
+        if (cod) nome = nome.replace(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*[A-Z0-9][\w\-./]*/i, " ").replace(/\s+/g, " ").trim();
+        out.push([cod, nome.slice(0, 200), m[0]]);
+      }
+    }
+    return { rows: out, modo: "catalogo" };
+  }
+  async function lerArquivo(file, progresso) {
     const nome = file.name.toLowerCase(); let rows;
-    if (nome.endsWith(".csv") || nome.endsWith(".txt")) rows = parseCSV(await file.text());
+    if (nome.endsWith(".pdf")) {
+      const pgs = await textoPDF(file, progresso);
+      const chars = pgs.reduce((s, p) => s + p.blocos.reduce((a, b) => a + b.t.length, 0), 0);
+      if (chars < 30) throw new Error("pdf-imagem");
+      const r = rowsDoPDF(pgs);
+      if (r.rows.length < 2) throw new Error("pdf-sem-preco");
+      rows = r.rows; scan.modoPDF = r.modo;
+    }
+    else if (nome.endsWith(".csv") || nome.endsWith(".txt")) rows = parseCSV(await file.text());
     else if (/\.xlsx?$/.test(nome)) { const X = await carregaXLSX(); const wb = X.read(await file.arrayBuffer()); const ws = wb.Sheets[wb.SheetNames[0]]; rows = X.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" }); }
     else throw new Error("formato");
     const hi = achaCabecalho(rows); const cab = rows[hi].map((c) => String(c).trim());
-    scan = { cab, mapa: autoMapa(cab), linhas: rows.slice(hi + 1).filter((r) => r.some((c) => String(c).trim())), fornecedor: scan.fornecedor, arquivo: file.name, incluir: {} };
+    scan = { cab, mapa: autoMapa(cab), linhas: rows.slice(hi + 1).filter((r) => r.some((c) => String(c).trim())), fornecedor: scan.fornecedor, arquivo: file.name, incluir: {}, modoPDF: scan.modoPDF };
   }
   function itensDoScan() {
     const m = scan.mapa;
@@ -168,6 +241,7 @@
     const comMargem = itens.map((it) => ({ it, b: melhorCanal(it) }));
     const ord = [...comMargem].sort((a, b) => (b.b ? b.b.margemPct : -9) - (a.b ? a.b.margemPct : -9));
     el.innerHTML = `${mapaHTML}
+${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class="mut" style="margin:10px 0 0"><span class="tag e">lido do PDF</span> Catálogo sem tabela: cada preço encontrado virou um produto, com o texto que está logo acima ou ao lado. Confira nome e preço antes de usar.</p>' : ""}
 <p style="margin:14px 0 6px"><b>${itens.length} produtos lidos</b> de ${esc(scan.arquivo)}. Revise os dados abaixo: preço de compra e mínimo vêm do arquivo do fornecedor; preço de venda você preenche (ou pesquisa nos links).</p>
 <div class="toolbar"><button id="scSalvar">Salvar catálogo</button><button class="sec" id="scExport">Exportar resultado (CSV)</button><span class="mut" id="scMsg"></span></div>
 <div class="card scroll"><table class="stack"><thead><tr><th>Produto</th><th class="n">Compra</th><th class="n">Mínimo</th><th class="n">Venda esperada</th><th>Melhor canal (base, 20%)</th><th>Pesquisar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
@@ -201,14 +275,29 @@
     el.innerHTML = `<h2>Scanner de catálogos de fornecedores</h2>
 <p class="mut">Envie a tabela de preços do fornecedor. O Radar lê os produtos, você revisa, e ele calcula a margem em cada marketplace com o preço de venda que você informar.</p>
 <div class="card"><div class="calc"><div style="grid-column:span 2"><label for="scForn">Fornecedor</label><input id="scForn" placeholder="ex.: Importec BH" style="width:100%"></div>
-<div style="grid-column:span 2"><label for="scArq">Arquivo (Excel .xlsx/.xls ou .csv)</label><input id="scArq" type="file" accept=".csv,.txt,.xlsx,.xls" style="width:100%"></div></div>
-<p class="mut" style="margin:8px 0 0">PDF ou foto de tabela: por enquanto mande no chat do projeto que eu extraio e devolvo aqui. O arquivo é lido só no seu navegador; nada é enviado a terceiros.</p><p id="scErro" class="mut" role="status"></p></div>
+<div style="grid-column:span 2"><label for="scArq">Arquivo (PDF, Excel .xlsx/.xls ou .csv)</label><input id="scArq" type="file" accept=".pdf,.csv,.txt,.xlsx,.xls,application/pdf" style="width:100%"></div></div>
+<div class="toolbar" style="margin-top:12px"><button id="scIr" disabled>▶ Começar análise</button><span id="scErro" class="mut" role="status">Escolha o arquivo e clique em Começar análise.</span></div>
+<p class="mut" style="margin:8px 0 0">O arquivo é lido só no seu navegador; nada é enviado a terceiros. PDF escaneado (foto da página, sem texto) não dá para ler aqui: mande no chat do projeto.</p></div>
 <div id="scResultado"></div><div id="scSalvos"></div>`;
     $("#scForn").oninput = (e) => (scan.fornecedor = e.target.value.trim());
-    $("#scArq").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; $("#scErro").textContent = "Lendo…";
-      if (f.size > 15e6) { $("#scErro").textContent = "Arquivo maior que 15 MB."; return; }
-      try { await lerArquivo(f); $("#scErro").textContent = ""; desenhaScan(); }
-      catch (err) { $("#scErro").textContent = /formato/.test(err.message) ? "Formato não aceito aqui. Use .xlsx, .xls ou .csv." : "Não consegui ler o arquivo. Se for uma planilha protegida ou com várias tabelas, mande no chat."; } };
+    let arquivo = null;
+    $("#scArq").onchange = (e) => { arquivo = e.target.files[0] || null; $("#scIr").disabled = !arquivo;
+      $("#scErro").textContent = arquivo ? `${arquivo.name} (${(arquivo.size / 1e6).toFixed(1).replace(".", ",")} MB). Clique em Começar análise.` : "Escolha o arquivo e clique em Começar análise."; };
+    $("#scIr").onclick = async () => {
+      const f = arquivo; if (!f) return;
+      if (f.size > 100e6) { $("#scErro").textContent = "Arquivo maior que 100 MB. Divida o PDF ou mande no chat."; return; }
+      const bt = $("#scIr"); bt.disabled = true; bt.textContent = "Analisando…"; $("#scErro").textContent = "Lendo o arquivo…";
+      try {
+        await lerArquivo(f, (n, t) => { $("#scErro").textContent = `Lendo página ${n} de ${t}…`; });
+        $("#scErro").textContent = "Pronto."; desenhaScan(); $("#scResultado").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (err) {
+        const m = err.message || "";
+        $("#scErro").textContent = /pdf-imagem/.test(m) ? "Esse PDF é imagem (foto/escaneado), sem texto para ler. Mande no chat do projeto que eu extraio."
+          : /pdf-sem-preco/.test(m) ? "Li o PDF, mas não achei preços no formato R$ 0,00. Mande no chat do projeto que eu extraio."
+          : /formato/.test(m) ? "Formato não aceito. Use PDF, .xlsx, .xls ou .csv."
+          : "Não consegui ler o arquivo. Se for uma planilha protegida ou com várias tabelas, mande no chat.";
+      } finally { bt.disabled = false; bt.textContent = "▶ Começar análise"; }
+    };
     listaSalvos();
   }
 
