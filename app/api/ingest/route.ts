@@ -27,6 +27,33 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   if (!bearerOk(req, process.env.INGEST_TOKEN)) return NextResponse.json({ erro: "token inválido" }, { status: 401 });
+  // teste: o servidor (Vercel) consegue ler páginas públicas do ML e de outros marketplaces?
+  if (new URL(req.url).searchParams.get("ver") === "fontes") {
+    const UA = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "accept-language": "pt-BR,pt;q=0.9", accept: "text/html,application/json" };
+    const alvos: Record<string, string> = {
+      maisVendidos: "https://www.mercadolivre.com.br/mais-vendidos/MLB1613",
+      anuncio: "https://produto.mercadolivre.com.br/MLB-4002919471",
+      busca: "https://lista.mercadolivre.com.br/capa-colchao",
+      avaliacoes: "https://www.mercadolivre.com.br/noindex/catalog/reviews/MLB4002919471/search?objectId=MLB4002919471&siteId=MLB&isItem=true&limit=15&order=dateCreated&offset=0",
+      tendenciasML: "https://tendencias.mercadolivre.com.br/",
+      shopee: "https://shopee.com.br/api/v4/search/search_items?by=sales&keyword=capa%20colchao&limit=5&newest=0&order=desc",
+      magalu: "https://www.magazineluiza.com.br/busca/capa%20colchao/",
+      amazon: "https://www.amazon.com.br/s?k=capa+colchao",
+      tiktokCreative: "https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/pc/pt",
+      googleTrends: "https://trends.google.com/trends/api/dailytrends?hl=pt-BR&geo=BR&ns=15",
+    };
+    const out: Record<string, unknown> = {};
+    await Promise.all(Object.entries(alvos).map(async ([k, url]) => {
+      const t = Date.now();
+      try {
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch(url, { headers: UA, redirect: "follow", signal: ctl.signal }); clearTimeout(to);
+        const h = await r.text();
+        out[k] = { status: r.status, bytes: h.length, ms: Date.now() - t, final: r.url.slice(0, 90), polycards: (h.match(/"unique_id"/g) || []).length, ldjson: h.includes("application/ld+json"), reviews: h.includes('"reviews"'), verif: /captcha|verifica|robot|blocked|account-verification/i.test(h.slice(0, 20000)) };
+      } catch (e) { out[k] = { erro: (e as Error).message, ms: Date.now() - t }; }
+    }));
+    return NextResponse.json({ regiao: process.env.VERCEL_REGION || null, out });
+  }
   // diagnóstico do Minerador (para o Claude conferir sem login): config, status e últimos analisados
   if (new URL(req.url).searchParams.get("ver") === "minerador") {
     const d = db();
