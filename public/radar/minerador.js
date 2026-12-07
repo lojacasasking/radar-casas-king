@@ -165,7 +165,7 @@ ${s.map((x) => `<tr><td><a href="${esc(x.url)}" target="_blank" rel="noopener">$
 <div style="text-align:right"><span style="font-size:26px;font-weight:800;color:#1b2a4a">${esc(a.nota)}</span><span class="mut">/100</span><br><span class="mut">confiança ${esc(a.confianca)}%</span></div></div>
 <p style="margin:8px 0"><b>Por que entrou:</b> ${esc(m.porque || "—")} <span class="tag">texto automático</span></p>
 <p class="mut" style="margin:0">Preço ${brl(a.preco)} · pague até ${brl(a.custoMax)} ao fornecedor (25% de margem) · ${num(a.anuncios)} anúncios · ${esc(a.vendaDia || "")}</p>
-<div class="toolbar"><button class="sec" data-abre="${esc(a.id)}">${ab ? "Fechar detalhes" : "Ver tudo: tendência, dores, subnichos, fornecedores"}</button><a class="btn sec" href="#p/${encodeURIComponent(a.id)}">Ficha completa</a><a class="btn sec" href="${esc(a.url)}" target="_blank" rel="noopener">Anúncio no ML</a></div>
+<div class="toolbar"><button class="sec" data-abre="${esc(a.id)}">${ab ? "Fechar detalhes" : "Ver tudo: tendência, dores, subnichos, fornecedores"}</button><a class="btn sec" href="#p/${encodeURIComponent(a.id)}">Ficha completa</a>${m.status === "candidato" ? `<button class="sec" data-pedir="${esc(a.url)}">Medir concorrência (análise completa)</button>` : ""}<a class="btn sec" href="${esc(a.url)}" target="_blank" rel="noopener">Anúncio no ML</a></div>
 ${ab ? `<h4 style="margin:12px 0 4px">Tendência 30 / 60 / 90 dias</h4>${tendHtml(m.tendencia)}
 <h4 style="margin:12px 0 4px">Dor que ele resolve (palavras dos compradores)</h4>${doresHtml(m.dores)}
 <h4 style="margin:12px 0 4px">Subnichos com menos concorrência</h4>${subsHtml(m.subnichos)}
@@ -195,12 +195,15 @@ ${xs.map((x) => `<tr><td><a href="#p/${encodeURIComponent(x.relatorio)}">${esc(S
   function desenhar() {
     const el = $("#vMinerador");
     const d0 = $("#mnCfg"); if (d0) cfgAberto = d0.open;
-    const ouro = (dados.achados || []).filter((a) => a.aprovado !== false);
+    const ouro = (dados.achados || []).filter((a) => a.aprovado !== false && !(a.minerador && a.minerador.status === "candidato"));
+    const cands = (dados.achados || []).filter((a) => a.minerador && a.minerador.status === "candidato");
     el.innerHTML = `<h2>Minerador de produtos</h2>
 <p class="mut">Ligue uma vez e ele trabalha sozinho no servidor. Guarda aqui só os produtos que passam da nota mínima, com o porquê, a dor que resolvem, a tendência de 30/60/90 dias, subnichos com menos concorrência e onde procurar fornecedores.</p>
 ${servidorHtml()}${cfgHtml()}
 <h3 style="margin-top:16px">Ouro encontrado (${ouro.length})</h3>
 ${ouro.length ? ouro.map(achadoHtml).join("") : `<div class="card empty">Nenhum produto passou da nota ${esc(dados.cfg.notaMin)} ainda. A nota 76+ é rara de propósito: só entra o que tem demanda, margem e concorrência boas ao mesmo tempo.</div>`}
+<h3 style="margin-top:16px">Candidatos a ouro (${cands.length}) <span class="mut" style="font-weight:400;font-size:14px">nota ≥ ${esc(dados.cfg.notaMin)}, mas falta medir a concorrência</span></h3>
+${cands.length ? cands.map(achadoHtml).join("") : `<div class="card empty">Nenhum candidato ainda. O servidor está analisando os mais vendidos que o caçador encontrou no Mercado Livre (fora dos produtos já analisados).</div>`}
 ${analisadosHtml()}${reavHtml()}${statusHtml()}`;
     $("#mnLiga").onclick = async (e) => { e.target.disabled = true; try { await salvarCfg({ chrome: !dados.cfg.chrome }); } catch (x) { alert(x.message); } desenhar(); };
     el.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => comando(b.dataset.cmd, b)));
@@ -212,6 +215,11 @@ ${analisadosHtml()}${reavHtml()}${statusHtml()}`;
         $("#mnMsg").textContent = "Filtros salvos. A extensão aplica em até 1 minuto.";
       } catch (x) { $("#mnMsg").textContent = x.message; }
     };
+    el.querySelectorAll("[data-pedir]").forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      const r = await fetch("/api/pedidos", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: b.dataset.pedir }) });
+      b.textContent = r.ok ? "Na fila: a extensão (Chrome aberto) ou a tarefa de hora em hora faz a análise completa" : "Não entrou na fila";
+    }));
     el.querySelectorAll("[data-abre]").forEach((b) => (b.onclick = () => { aberto[b.dataset.abre] = !aberto[b.dataset.abre]; desenhar(); }));
   }
 

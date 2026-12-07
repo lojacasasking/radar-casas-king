@@ -69,7 +69,8 @@ export async function avaliacoesServidor(itemId: string, limitePag = 20) {
 // Reavalia um produto já conhecido (relatório): histórico, vendas por dia, dores e tendência a partir das avaliações de hoje.
 export async function reavaliar(d: R) {
   const { AN, MIN } = motorLibs();
-  const itemId = d.anuncio?.itemId || idsDe(String(d.url || "")).anuncio || null;
+  const ids = idsDe(String(d.url || ""));
+  const itemId = d.anuncio?.itemId || ids.anuncio || ids.up || null; // MLBU também funciona no endpoint de avaliações
   if (!itemId) return { ok: false, motivo: "relatório sem código do anúncio" };
   const total = d.anuncio?.vendidosArredondado || AN.faixaVendidos(d.anuncio?.vendidos) || (typeof d.historico?.vendidos === "number" ? d.historico.vendidos : AN.faixaVendidos(d.historico?.vendidos)) || null;
   const hist = await avaliacoesServidor(itemId);

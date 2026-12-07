@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { tokenML, getML } from "@/lib/ml";
 import { calcNota } from "@/lib/nota";
-import { reavaliar, testarFontes } from "@/lib/motor";
+import { reavaliar, testarFontes, motorLibs } from "@/lib/motor";
 import { idsDe } from "@/lib/produto";
 
 type R = Record<string, any>;
@@ -47,12 +47,25 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   else st.aguardandoAPI = true;
   // reavaliar os produtos já conhecidos mais antigos (máx. 30 por volta)
   const { data } = await db().from("relatorios").select("id, atualizado, anuncio:dados->anuncio, url:dados->url").order("atualizado", { ascending: true }).limit(300);
-  const velhos = (data || []).filter((r: R) => (r.anuncio?.itemId || idsDe(String(r.url || "")).anuncio) && Date.now() - Date.parse(r.atualizado) > 8 * 3600e3).slice(0, 30);
+  const velhos = (data || []).filter((r: R) => (r.anuncio?.itemId || idsDe(String(r.url || "")).anuncio || idsDe(String(r.url || "")).up) && Date.now() - Date.parse(r.atualizado) > 8 * 3600e3).slice(0, 30);
   for (const r of velhos) fila.push({ t: "reavaliar", id: r.id });
+  // produtos NOVOS (fora dos analisados): os mais vendidos caçados no Mercado Livre que estão no monitor diário
+  const mon = await db().from("monitor").select("dia, rows").order("dia", { ascending: false }).limit(1).maybeSingle();
+  const conhecidos = new Set<string>();
+  for (const r of (data || []) as R[]) { const i = idsDe(String(r.url || "")); [r.anuncio?.itemId, i.anuncio, i.up].filter(Boolean).forEach((x) => conhecidos.add(x)); }
+  st.candVistos = st.candVistos || {};
+  let nCand = 0;
+  for (const row of ((mon.data?.rows || []) as R[])) {
+    if (nCand >= 40) break;
+    const i = idsDe(String(row.u || "")); const id = i.anuncio || i.up;
+    if (!id || conhecidos.has(id) || (st.candVistos[id] && Date.now() - st.candVistos[id] < 7 * 864e5)) continue;
+    if (typeof row.p !== "number" || row.p < cfg.precoMin || row.p > cfg.precoMax || (row.s || 0) < cfg.vendasMin) continue;
+    fila.push({ t: "candidato", id, row: { t: row.t, c: row.c, p: row.p, a: row.a, s: row.s, u: row.u } }); nCand++;
+  }
   if (!fila.length && Date.now() - (st.ultimaVoltaVazia || 0) < 3600e3) return fila; // nada a fazer: não repete o aviso
   if (!fila.length) st.ultimaVoltaVazia = Date.now();
   st.volta = (st.volta || 0) + 1;
-  anota(st, `Volta ${st.volta}: ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
+  anota(st, `Volta ${st.volta}: ${nCand} produtos novos do caçador, ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
   return fila;
 }
 
@@ -73,6 +86,36 @@ async function tarefa(f: R, st: R, cfg: R, token: string | null) {
     if (d.minerador) soma(st, "ouroReavaliado");
     anota(st, `Reavaliado: ${String(d.titulo || f.id).slice(0, 60)} — nota ${n.nota} (confiança ${n.confianca}%), ${r.paginas} páginas de avaliações.`);
     await db().from("coletas").insert({ origem: "minerador-servidor", resultado: { tipo: "reavaliar", relatorio: f.id, titulo: d.titulo, nota: n.nota, confianca: n.confianca } });
+    return;
+  }
+  if (f.t === "candidato") {
+    const { AN } = motorLibs();
+    const row = f.row as R;
+    st.candVistos = st.candVistos || {}; st.candVistos[f.id] = Date.now();
+    const base: R = { titulo: row.t, preco: row.p, url: row.u, categoria: row.c, anuncio: { itemId: f.id, avaliacoes: row.a, vendidosArredondado: row.s } };
+    const r = await reavaliar(base);
+    if (!r.ok) { soma(st, "aguardando"); anota(st, `Sem dados para "${String(row.t).slice(0, 50)}": ${r.motivo}`); return; }
+    const lucro = AN.calculaLucro((motorLibs().MARKETPLACES || []).find((m: R) => m.id === "ml_classico"), { preco: row.p, custo: 0, embalagem: 1, ads: 5, perdas: 2, alvo: 25 });
+    const custoMax = lucro ? Math.max(0, Math.round(lucro.pagarMax * 100) / 100) : null;
+    const riscos: string[] = [];
+    if (row.p < 79) riscos.push("Abaixo de R$ 79 a taxa fixa do ML pesa no preço.");
+    if (r.tendencia && r.tendencia.direcao === "queda") riscos.push(`Vendas estimadas em queda (${r.tendencia.variacaoMes}% ao mês).`);
+    const dados: R = { ...base, ...r.novo, custoMax, custoMaxBase: "ML Clássico, 25% de margem, 5% anúncios, 2% perdas, R$ 1 embalagem", riscos, dores: r.dores, tendencia: r.tendencia, data: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Campo_Grande" }), persona: [], subnichos: [], fornecedores: [] };
+    const n = calcNota(dados); dados.nota = n.nota; dados.notaConfianca = n.confianca;
+    soma(st, "encontrados"); soma(st, "analisados");
+    const candidato = n.nota >= cfg.notaMin; // sem concorrência medida a confiança fica < 60%: é candidato, não ouro validado
+    await db().from("coletas").insert({ origem: "minerador", resultado: { chave: "ml:" + f.id, url: row.u, titulo: row.t, preco: row.p, nota: n.nota, confianca: n.confianca, categoria: row.c, aprovado: false, candidato, fonte: "servidor (caçador do ML)", faltam: ["concorrência (nº de anúncios)"] } });
+    if (candidato) {
+      const dor = r.dores?.reclamacoes?.[0];
+      dados.minerador = { status: "candidato", quando: new Date().toISOString(), categoria: row.c, termo: null, tendencia: r.tendencia, dores: r.dores, subnichos: [], links: motorLibs().MIN.links(String(row.t).split(" ").slice(0, 4).join(" ")),
+        porque: `Vende ~${r.tendencia?.base?.toLocaleString("pt-BR") ?? "?"} por mês (estimado); para 25% de margem dá para pagar até R$ ${custoMax?.toFixed(2).replace(".", ",")} ao fornecedor (preço R$ ${row.p.toFixed(2).replace(".", ",")})${dor ? `; principal reclamação: ${dor.nome.toLowerCase()}` : ""}. Falta medir a concorrência para virar ouro validado.`,
+        faltam: ["concorrência (nº de anúncios e patrocinados)", "custo do fornecedor"] };
+      const id = "ml-" + f.id;
+      const { error } = await db().from("relatorios").upsert({ id, data: dados.data, dados, atualizado: new Date().toISOString() });
+      if (error) throw new Error(error.message);
+      soma(st, "candidatos");
+    }
+    anota(st, `${candidato ? "CANDIDATO A OURO" : "Analisado"}: ${String(row.t).slice(0, 60)} — nota ${n.nota} (confiança ${n.confianca}%).`);
     return;
   }
   if (f.t === "descobrir") {
