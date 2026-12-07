@@ -342,7 +342,8 @@ function previaHtml(p){const v=PREV[p.id];if(!v)return'';if(v.carregando)return'
 return `<div class="fl-p"><b>Prévia</b> <span class="tag c">observado</span> ${o.titulo?esc(o.titulo)+' · ':''}<b>${brl(o.preco)}</b>${o.precoOriginal?` <s class="mut">${brl(o.precoOriginal)}</s>`:''}${o.vendidos?' · '+esc(o.vendidos):''}${o.avaliacoes!=null?' · '+Number(o.avaliacoes).toLocaleString('pt-BR')+' avaliações':''}${o.nota?' · nota '+String(o.nota).replace('.',','):''}<div class="fl-pm">${pm}<span class="mut">${esc(v.previa.fonte)}, ${new Date(v.previa.quando).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Campo_Grande'})}. Conta: ML Clássico, 20% de margem, 5% anúncios, 2% perdas, R$ 1 embalagem. Nota, concorrência e histórico saem na análise completa.</span></div></div>`}
 const codML=u=>{const m=String(u||'').match(/MLBU-?\d{5,}|MLB-?\d{5,}/i);return m?m[0].toUpperCase().replace('-',''):null};
 function etapa(st){st=String(st||'').toLowerCase();if(/erro|falh/.test(st))return 'erro';if(/pront|feito|conclu|ok\b/.test(st))return 'pronto';if(/analis|process|coletan/.test(st))return 'analisando';return 'fila'}
-function proxRodada(agora){const d=new Date(agora);d.setSeconds(0,0);if(d.getMinutes()>=32)d.setHours(d.getHours()+1);d.setMinutes(32);return d}
+const RODADAS=[32]; // minutos de cada hora em que a fila roda
+function proxRodada(agora){const d=new Date(agora);d.setSeconds(0,0);const m=d.getMinutes();const n=RODADAS.find(x=>x>m);if(n==null){d.setHours(d.getHours()+1);d.setMinutes(RODADAS[0])}else d.setMinutes(n);return d}
 const hm=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Campo_Grande'});
 const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
 function drawQueue(){const agora=Date.now(),pend=fila.filter(p=>['fila','analisando'].includes(etapa(p.status))).sort((a,b)=>Date.parse(a.criado)-Date.parse(b.criado));
@@ -351,13 +352,13 @@ function drawQueue(){const agora=Date.now(),pend=fila.filter(p=>['fila','analisa
  const PASSOS=['Recebido','Na fila','Analisando','Pronto'];
  $('#queue').innerHTML='<div class="fila">'+vis.map(p=>{const e=etapa(p.status),env=Date.parse(p.criado),prox=proxRodada(agora),pos=pend.filter(x=>etapa(x.status)==='fila').indexOf(p)+1;
   const nivel={fila:1,analisando:2,pronto:3,erro:1}[e];const cod=codML(p.url);const rel=e==='pronto'&&cod?reports.find(r=>codML(r.url)===cod):null;
-  const desdeRodada=new Date(agora).getMinutes()>=32?(new Date(agora).getMinutes()-32):null;
+  const mm=new Date(agora).getMinutes(),ult=[...RODADAS].reverse().find(x=>x<=mm),desdeRodada=ult!=null?mm-ult:null;
   let txt;
   if(e==='pronto')txt=rel?`Análise pronta. <a href="#p/${esc(rel.id)}">Abrir resultado</a>`:'Análise pronta. Ela aparece na lista abaixo.';
   else if(e==='erro')txt=`Não deu para analisar: ${esc(p.status)}. Envie de novo ou confira o link.`;
   else if(e==='analisando'){const m=String(p.status).match(/\((\d)\/(\d)\)/);txt='Analisando agora'+(m?` · etapa ${m[1]} de ${m[2]}`:'')+': '+esc(String(p.status).replace(/^analisando:?\s*/i,'').replace(/\(\d\/\d\)/,'').trim()||'coletando preços, vendas e concorrentes')+'. Leva alguns minutos.'}
   else{const atrasado=agora-env>75*60000;
-   txt=(pos?`${pos}º na fila · `:'')+`próxima rodada às <b>${hm(prox)}</b> (faltam ${dur(prox-agora)})`+(desdeRodada!==null&&desdeRodada<15?' · rodada das '+hm(new Date(prox-3600e3))+' pode estar em andamento':'')+` · enviado há ${dur(agora-env)}`;
+   txt=(pos?`${pos}º na fila · `:'')+`próxima rodada às <b>${hm(prox)}</b> (faltam ${dur(prox-agora)})`+(desdeRodada!==null&&desdeRodada<15?' · a rodada anterior pode estar em andamento':'')+` · enviado há ${dur(agora-env)}`;
    if(atrasado)txt+=`<br><span style="color:var(--bad)">Passou uma rodada sem resposta. A fila só anda com o computador ligado e o app Claude aberto.</span>`}
   return `<div class="fl ${e}"><div class="fl-t">${esc((p.url||'').replace(/^https:\/\/(www\.|produto\.)?/,'').slice(0,60))}</div>
 <div class="fl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="${nivel}" aria-valuetext="${PASSOS[nivel]}">${PASSOS.map((n,i)=>`<span class="${i<=nivel?(e==='erro'&&i===nivel?'x':'on'):''}${i===nivel&&e!=='pronto'&&e!=='erro'?' now':''}">${n}</span>`).join('')}</div>
