@@ -315,10 +315,15 @@
       window.postMessage({ rck: "pedido", id, termo }, location.origin);
     });
   }
+  function avisoExt(botao) {
+    const msg = "A extensão do Chrome 0.5.0 não foi encontrada nesta página. Baixe o zip novo em Sistema › Extensão do Chrome, troque a pasta, clique em recarregar em chrome://extensions e recarregue o Radar (F5).";
+    $("#scMsg").textContent = msg;
+    if (botao) { const p = document.createElement("div"); p.className = "mut"; p.style.cssText = "font-size:12px;margin-top:4px;color:var(--bad,#b3261e);max-width:220px"; p.innerHTML = 'Extensão 0.5.0 não encontrada. <a href="#extensao">Como atualizar</a>'; if (!botao.nextElementSibling || !botao.nextElementSibling.classList.contains("mut")) botao.after(p); }
+  }
   const termoDe = (it) => [it.produto, it.marca, it.modelo].filter(Boolean).join(" ").slice(0, 90);
   async function comparar(i, botao) {
     const it = itensDoScan().find((x) => x.i === i); if (!it) return;
-    if (!extVersao()) { $("#scMsg").textContent = "Instale ou atualize a extensão do Chrome (0.5.0+) e recarregue a página."; return; }
+    if (!extVersao()) { avisoExt(botao); return; }
     if (botao) { botao.disabled = true; botao.textContent = "Buscando…"; }
     const r = await pedirPrecos(termoDe(it));
     scan.precos = scan.precos || {}; scan.precos[i] = r;
@@ -354,10 +359,10 @@
     const ord = comMargem; // ordem do catálogo (não pula de lugar quando chegam os preços)
     el.innerHTML = `${mapaHTML}
 ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class="mut" style="margin:10px 0 0"><span class="tag e">lido do PDF</span> Catálogo sem tabela: cada preço encontrado virou um produto, com o texto que está logo acima ou ao lado. Confira nome e preço antes de usar.</p>' : ""}
-<p style="margin:14px 0 6px"><b>${itens.length} produtos lidos</b> de ${esc(scan.arquivo)}. Revise os dados abaixo: preço de compra e mínimo vêm do arquivo do fornecedor; preço de venda você preenche (ou pesquisa nos links).</p>
+<p style="margin:14px 0 6px"><b>${itens.length} produtos lidos</b> de ${esc(scan.arquivo)}. <b>Custo no fornecedor</b> = quanto você paga por unidade (veio do catálogo). <b>Seu preço de venda</b> = por quanto você vai vender no marketplace: clique em Comparar preços e use o do anúncio igual, ou digite. Com os dois, o Radar mostra quanto sobra de lucro.</p>
 <div class="toolbar"><button id="scLote">🔎 Comparar preços dos próximos 10</button><button class="sec" id="scSalvar">Salvar catálogo</button><button class="sec" id="scExport">Exportar resultado (CSV)</button><span class="mut" id="scMsg"></span></div>
 <p class="mut" style="margin:4px 0 8px">“Comparar preços” busca o mesmo item no Mercado Livre e na Amazon pela extensão do Chrome (no seu navegador) e mostra fotos, preços e o vendedor que mais vendeu. ${extVersao() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão não encontrada</span> instale ou atualize em <a href="#extensao">Extensão do Chrome</a> (versão 0.5.0 ou mais nova) e recarregue esta página.`}</p>
-<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Compra</th><th class="n">Mínimo</th><th class="n">Venda esperada</th><th>Melhor canal (base, 20%)</th><th>Comparar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
+<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda</th><th>Melhor canal (base, 20%)</th><th>Comparar</th><th></th></tr></thead><tbody>${ord.map(({ it, b }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, it.ncm && "NCM " + it.ncm + " (informado)"].filter(Boolean).join(" · "))}</span></td>
 <td class="n">${brl(it.preco)}</td><td class="n">${it.minimo ?? "—"} ${esc(it.unidade)}</td>
 <td class="n"><input data-venda="${it.i}" type="number" step="0.01" style="width:96px" value="${it.venda ?? ""}" placeholder="R$" aria-label="Preço de venda esperado"></td>
 <td>${b ? `<b style="color:${b.margemPct >= 0.2 ? "var(--ok)" : b.margem >= 0 ? "var(--est)" : "var(--bad)"}">${esc(b.mp.nome)}: ${brl(b.margem)} (${(b.margemPct * 100).toFixed(1).replace(".", ",")}%)</b><br><span class="mut">vendendo a ${brl(b.preco)} · pagar no máx. ${brl(b.pagarMax)}</span>` : `<span class="mut">${it.preco ? "falta preço de venda" : "falta preço de compra"}</span>`}</td>
@@ -371,7 +376,7 @@ ${scan.modoPDF === "catalogo" && /\.pdf$/i.test(scan.arquivo || "") ? '<p class=
       if (c === "ml") { scan.venda = scan.venda || {}; scan.venda[i] = +v; } desenhaScan(); }));
     el.querySelectorAll("[data-man]").forEach((inp) => (inp.onchange = () => { const [i, c] = inp.dataset.man.split(":"); scan.manual = scan.manual || {}; scan.manual[i] = scan.manual[i] || {}; const v = numBR(inp.value); if (v == null) delete scan.manual[i][c]; else scan.manual[i][c] = v; desenhaScan(); }));
     $("#scLote").onclick = async () => {
-      if (!extVersao()) { $("#scMsg").textContent = "Instale ou atualize a extensão do Chrome (0.5.0+) e recarregue a página."; return; }
+      if (!extVersao()) { avisoExt(null); $("#scMsg").scrollIntoView({ block: "center" }); return; }
       const fila = itensDoScan().filter((x) => !(scan.precos || {})[x.i]).slice(0, 10);
       if (!fila.length) { $("#scMsg").textContent = "Todos já comparados."; return; }
       for (let k = 0; k < fila.length; k++) { $("#scMsg").textContent = `Comparando ${k + 1} de ${fila.length}…`; await comparar(fila[k].i, null); await new Promise((r) => setTimeout(r, 1500)); }
