@@ -55,7 +55,10 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   for (const r of (data || []) as R[]) { const i = idsDe(String(r.url || "")); [r.anuncio?.itemId, i.anuncio, i.up].filter(Boolean).forEach((x) => conhecidos.add(x)); }
   st.candVistos = st.candVistos || {};
   let nCand = 0;
-  for (const row of ((mon.data?.rows || []) as R[])) {
+  const lista = await ler("minerador_lista");
+  // prioridade: lista ampla do caçador (todas as categorias), depois o monitor; melhor colocação e mais vendas primeiro
+  const linhas = [...(((lista?.itens || []) as R[]).slice().sort((a, b) => (a.r || 99) - (b.r || 99) || (b.s || 0) - (a.s || 0))), ...((mon.data?.rows || []) as R[])];
+  for (const row of linhas) {
     if (nCand >= 40) break;
     const i = idsDe(String(row.u || "")); const id = i.anuncio || i.up;
     if (!id || conhecidos.has(id) || (st.candVistos[id] && Date.now() - st.candVistos[id] < 7 * 864e5)) continue;
@@ -65,7 +68,7 @@ async function encheFila(st: R, cfg: R, token: string | null) {
   if (!fila.length && Date.now() - (st.ultimaVoltaVazia || 0) < 3600e3) return fila; // nada a fazer: não repete o aviso
   if (!fila.length) st.ultimaVoltaVazia = Date.now();
   st.volta = (st.volta || 0) + 1;
-  anota(st, `Volta ${st.volta}: ${nCand} produtos novos do caçador, ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
+  anota(st, `Volta ${st.volta}: ${nCand} produtos novos (lista do caçador: ${(lista?.itens || []).length} + monitor), ${fila.filter((f) => f.t === "descobrir").length} categorias para descobrir e ${velhos.length} produtos para reavaliar.${token ? "" : " Descoberta de produtos novos aguarda a API oficial do Mercado Livre."}`);
   return fila;
 }
 

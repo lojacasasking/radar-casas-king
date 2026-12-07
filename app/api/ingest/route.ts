@@ -16,6 +16,11 @@ export async function POST(req: Request) {
     ({ error } = await d.from("relatorios").upsert({ id: String(b.id), data: b.dados.data ?? null, dados: b.dados, atualizado: new Date().toISOString() }));
   } else if (b.tipo === "monitor" && b.dia && Array.isArray(b.rows)) {
     ({ error } = await d.from("monitor").upsert({ dia: b.dia, rotulo: b.rotulo ?? b.dia, rows: b.rows }));
+  } else if (b.tipo === "lista_minerador" && Array.isArray(b.itens)) {
+    // lista de mais vendidos caçada no navegador (todas as categorias): vira fonte de produtos novos do Minerador no servidor
+    const itens = b.itens.filter((x: any) => x && typeof x.u === "string" && /mercadolivre\.com\.br/.test(x.u)).slice(0, 20000)
+      .map((x: any) => ({ t: String(x.t || "").slice(0, 160), c: String(x.c || "").slice(0, 200), p: typeof x.p === "number" ? x.p : null, s: typeof x.s === "number" ? x.s : null, a: typeof x.a === "number" ? x.a : null, n: typeof x.n === "number" ? x.n : null, r: typeof x.r === "number" ? x.r : null, u: x.u }));
+    ({ error } = await d.from("config").upsert({ chave: "minerador_lista", valor: { quando: new Date().toISOString(), fonte: String(b.fonte || "caçador"), itens } }));
   } else if (b.tipo === "pedido" && b.id && b.status) {
     ({ error } = await d.from("pedidos").update({ status: String(b.status) }).eq("id", b.id));
   } else {
