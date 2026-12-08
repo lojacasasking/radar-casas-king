@@ -268,6 +268,7 @@
             acima.push(o); topo = o.y + o.h; hRef = hRef || o.h;
             if (acima.length >= 4) break;
           }
+          if (!acima.length) { const o = cands.find((o) => !RE_P.test(o.t) && o.y - (b.y + b.h) < b.h * 8 && o.t.replace(/[^a-zà-ú]/gi, "").length >= 4); if (o) acima.push(o); }
           acima.sort((x, y) => y.y - x.y || x.x - y.x);
           nome = acima.map((o) => o.t).join(" ").trim();
           for (const o of acima) { P.x1 = Math.min(P.x1, o.x); P.x2 = Math.max(P.x2, o.x2); P.yTop = Math.max(P.yTop, o.y + o.h); }
@@ -275,6 +276,15 @@
           const abaixo = pg.blocos.filter((o) => o !== b && o.y < b.y && b.y - (o.y + o.h) < Math.max(14, b.h * 1.5) && sobrepoe(o, b) && MEDIDA.test(o.t) && !RE_P.test(o.t)).sort((x, y) => y.y - x.y || Math.abs(cx(x) - cx(b)) - Math.abs(cx(y) - cx(b)))[0];
           if (abaixo && !nome.includes(abaixo.t)) nome += " " + abaixo.t;
         }
+        // nome fraco ("Banho: 0,80x1,50", "Queen", "5 Peças", "CONTÉM: …"): herda o último nome forte da página
+        const palavras = (t) => (t.match(/[a-zà-ú]{4,}/gi) || []).filter((w) => !/^(banho|rosto|piso|lavabo|social|queen|casal|solteir\w*|king|pe[çc]as|cont[ée]m|toalhas?)$/i.test(w));
+        if (nome && palavras(nome).length < 1 && pg.titulo === undefined) { const t = pg.blocos.filter((o) => !RE_P.test(o.t) && /[a-zà-ú]{4,}/i.test(o.t)).sort((x, y) => y.h - x.h)[0]; pg.titulo = t && t.h >= b.h * 1.2 ? t.t.replace(/^toalhas$/i, "Toalha").replace(/^len[çc][óo]is$/i, "Lençol") : null; }
+        if (nome && palavras(nome).length < 1 && (pg.ultimoForte || pg.titulo)) {
+          const base = (pg.ultimoForte || pg.titulo).replace(/\s*\d+[.,]?\d*\s*[xX×].*$/, "").trim(), fraco = nome.replace(/:/g, " ").replace(/\s+/g, " ").trim();
+          const tipo = (fraco.match(/^(banho|rosto|piso|lavabo)\b/i) || [])[1];
+          nome = tipo && /\b(banho|rosto|piso|lavabo)\b/i.test(base) ? base.replace(/\b(banho|rosto|piso|lavabo)\b/i, tipo.toLowerCase()) + fraco.slice(tipo.length) : base + " " + fraco;
+        } else if (nome && palavras(nome).length < 1 && /^(banho|rosto|piso|lavabo)\b/i.test(nome)) nome = "Toalha de " + nome.replace(/:/g, " ").replace(/\s+/g, " ").trim();
+        else if (nome && palavras(nome).length >= 1) pg.ultimoForte = nome;
         if (!nome || nome.replace(/[^a-zà-ú]/gi, "").length < 3) continue;
         const cod = (nome.match(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*([A-Z0-9][\w\-./]*)/i) || [])[1] || "";
         if (cod) nome = nome.replace(/(?:c[óo]d(?:igo)?|ref)\.?\s*[:\-]?\s*[A-Z0-9][\w\-./]*/i, " ").replace(/\s+/g, " ").trim();
@@ -345,7 +355,7 @@
 
   /* ---------- premissas de custo (editáveis, guardadas neste navegador) ---------- */
   // custos da Casas King (MEI/SIMEI em Campo Grande-MS). Tudo editável na tela; ESTIMADO até o contador confirmar.
-  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 5, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150 };
+  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 6, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150 };
   const custos = () => { try { return { ...CUSTO_PADRAO, ...JSON.parse(localStorage.getItem("rck-scan-custos") || "{}") }; } catch (e) { return { ...CUSTO_PADRAO }; } };
   const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   // alíquota interestadual de ICMS para MS: origem Sul/Sudeste (exceto ES) = 7%; demais = 12%; dentro de MS = sem diferença
@@ -385,7 +395,27 @@
   const PARA = new Set("de da do das dos para com sem em ao aos as os um uma por the and kit jogo conjunto jg pcs pecas peca unidade unidades und un cada novo nova original promocao oferta cor cores sortido sortida".split(" "));
   const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ç/g, "c");
   const stem = (w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w);
-  const toks = (t) => [...new Set(norm(t).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 3 && !PARA.has(w) && !/^\d/.test(w)).map(stem))];
+  // abreviações comuns de catálogo
+  const ABREV = [[/\bjg\b/g, "jogo"], [/\bcoz\b/g, "cozinha"], [/\bcads?\b/g, "cadeiras"], [/\bp[cç]s\b/g, "pecas"], [/\best\b/g, "estampada"], [/\bsolt\b/g, "solteiro"], [/\bcx\b/g, "caixa"], [/\bjgo\b/g, "jogo"]];
+  const expande = (t) => ABREV.reduce((a, [re, v]) => a.replace(re, v), norm(t));
+  // quantidade do anúncio/produto: kit 10, 12 unidades, jogo 6, pack 3, 6 cadeiras (null = não diz)
+  function qtd(t) {
+    const x = expande(t);
+    const m = x.match(/\bkit\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:unidades|unids?|und|un)\b/) || x.match(/\bpack\s*(?:c\/|com|de)?\s*(\d{1,3})\b/) || x.match(/\bjogo\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:pecas|cadeiras|lugares|toalhas|panos|potes|tacas|copos|facas|pares)\b/) || x.match(/\bc\/\s*(\d{1,3})\b/);
+    return m ? +m[1] : null;
+  }
+  // o anúncio é o MESMO item? nome (≥50% das palavras), números e quantidade iguais
+  function bate(it, x, ts, ns) {
+    if (x.preco == null) return 0;
+    const tc = new Set(toks(x.titulo)), nc = new Set(nums(x.titulo));
+    const score = ts.filter((w) => tc.has(w)).length / ts.length;
+    if (score < 0.5) return 0;
+    if (ns.length && ns.filter((n) => nc.has(n)).length / ns.length < 0.5) return 0;
+    const qs = qtd(it.produto) || 1, ql = qtd(x.titulo) || 1;
+    if (qs !== ql) return 0; // kit/pacote ou jogo de outro tamanho não é o mesmo item
+    return score;
+  }
+  const toks = (t) => [...new Set(expande(t).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 3 && !PARA.has(w) && !/^\d/.test(w)).map(stem))];
   const nums = (t) => [...new Set((norm(t).match(/\d+(?:[.,]\d+)?/g) || []).map((n) => n.replace(",", ".")).filter((n) => n.length <= 5))];
   function casar(it, canal) {
     if (!canal || !canal.ok || !canal.itens) return null;
@@ -393,11 +423,7 @@
     if (!ts.length) return null;
     let melhor = null;
     for (const x of canal.itens) {
-      if (x.preco == null) continue;
-      const tc = new Set(toks(x.titulo)), nc = new Set(nums(x.titulo));
-      const score = ts.filter((w) => tc.has(w)).length / ts.length;
-      const numOk = !ns.length || ns.filter((n) => nc.has(n)).length / ns.length >= 0.5;
-      if (score < 0.5 || !numOk) continue;
+      const score = bate(it, x, ts, ns); if (!score) continue;
       const c = { x, score: Math.round(score * 100) };
       if (!melhor || (x.vendas || 0) > (melhor.x.vendas || 0) || ((x.vendas || 0) === (melhor.x.vendas || 0) && c.score > melhor.score)) melhor = c;
     }
@@ -407,7 +433,7 @@
   function concorrentes(it, c) {
     const r = (scan.precos || {})[it.i], ch = r && r[c]; if (!ch || !ch.ok || !ch.itens) return null;
     const ts = toks(it.produto + " " + it.marca + " " + it.modelo).slice(0, 7), ns = nums(it.produto); if (!ts.length) return null;
-    const ps = ch.itens.filter((x) => { if (x.preco == null) return false; const tc = new Set(toks(x.titulo)), nc = new Set(nums(x.titulo)); return ts.filter((w) => tc.has(w)).length / ts.length >= 0.5 && (!ns.length || ns.filter((n) => nc.has(n)).length / ns.length >= 0.5); }).map((x) => x.preco).sort((a, b) => a - b);
+    const ps = ch.itens.filter((x) => bate(it, x, ts, ns)).map((x) => x.preco).sort((a, b) => a - b);
     if (!ps.length) return null;
     const m = casar(it, ch);
     return { mais: m ? m.x.preco : null, min: ps[0], med: ps[Math.floor((ps.length - 1) / 2)], n: ps.length };
@@ -431,20 +457,25 @@
     if (man != null) return { v: man, fonte: "confirmado por você" };
     if (c === "ml" && it.venda != null) return { v: it.venda, fonte: "seu preço de venda" };
     const r = (scan.precos || {})[it.i]; const m = r ? casar(it, r[c]) : null;
-    return m ? { v: m.x.preco, fonte: `automático (mesmo item ${m.score}%)`, auto: m } : null;
+    if (!m) return null;
+    const cc = concorrentes(it, c), v = cc && cc.med < m.x.preco ? cc.med : m.x.preco; // preço realista: o menor entre o mais vendido e a mediana do mesmo item
+    return { v, fonte: `automático (mesmo item ${m.score}%${v !== m.x.preco ? ", mediana" : ""})`, auto: m };
   }
   // lucro por canal com o custo real (catálogo + frete + diferença de ICMS)
   function canaisScan(it) {
     if (!it.preco || !window.RadarMulti) return [];
     const k = custos(), cr = custoReal(it), out = [];
     const alvo = [["ml_classico", "ml"], ["ml_premium", "ml"], ["shopee", "shopee"], ["amazon", "amazon"], ["magalu", "magalu"]];
+    const autos = ["ml", "shopee", "amazon", "magalu"].map((c) => precoCanal(it, c)).filter((p) => p && p.auto).map((p) => p.v);
+    const piso = autos.length >= 2 ? Math.min(...autos) : null;
     for (const [id, c] of alvo) {
       const p = precoCanal(it, c); if (!p || !p.v) continue;
+      if (p.auto && piso && p.v > piso * 2.2) continue; // preço fora da curva (provável kit ou outro produto): fica fora da conta
       const mp = window.MARKETPLACES.find((m) => m.id === id); if (!mp) continue;
       const r = window.RadarMulti._calcula(mp, { preco: p.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b");
       if (!r) continue;
       const margem = r.margem - cr;
-      out.push({ ...r, canal: c, fonte: p.fonte, margem, margemPct: r.preco ? margem / r.preco : null, pagarMax: cr && it.preco ? it.preco * (r.pagarMax / cr) : null });
+      out.push({ ...r, canal: c, fonte: p.fonte, score: p.auto ? p.auto.score : 100, margem, margemPct: r.preco ? margem / r.preco : null, pagarMax: cr && it.preco ? it.preco * (r.pagarMax / cr) : null });
     }
     return out.sort((x, y) => y.margem - x.margem);
   }
@@ -475,6 +506,8 @@
     return { nivel, txt: mot.join(", ") };
   }
   const lerp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+  const FORA_NICHO = /calcinha|cueca|suti[aã]|lingerie|samba cancao|pijama|panela eletrica|chaleira|processador|liquidi?fi?cador|mixer|batedeira|ventilador|air ?fryer|fritadeira|cafeteira|sanduicheira|ferro de passar|eletric|127v|220v|bivolt/;
+  const MARCAS_3 = /\b(teka|jolitex|bene casa|mafratex|buddemeyer|santista|dohler|karsten|altenburg|camesa|tramontina|mondial|britania|philco|arno|oster|lepper|corttex|sultan|trussardi|kacyumara|cannon|atlantica|ricardo eletro|electrolux|multilaser)\b/;
   function analise(it) {
     const k = custos(), r = (scan.precos || {})[it.i] || null, h = (scan.hist || {})[it.i] || null;
     const cs = canaisScan(it), b = cs[0] || null;
@@ -492,11 +525,16 @@
     let soma = 0, peso = 0; for (const [w, v] of Object.values(partes)) { soma += w * v; peso += w; }
     const nota = peso ? Math.round((100 * soma) / peso) : null, conf = peso;
     let decisao = "Sem dados", cls = "n";
-    if (!it.preco) { decisao = "Sem custo"; alertas.push("o catálogo não trouxe o preço de compra"); }
+    const fora = FORA_NICHO.test(norm(it.produto)) ? "fora do nicho (moda íntima ou eletro)" : MARCAS_3.test(norm(it.produto + " " + it.marca)) ? "marca de terceiro (revenda; regra: só fábrica)" : null;
+    const doisItens = (() => { const w = norm(it.produto).split(/\s+/).filter((x) => x.length > 1); return w.length >= 4 && w.slice(2).join(" ").includes(w.slice(0, 2).join(" ")); })();
+    if (fora) { decisao = "Fora da regra"; alertas.push(fora); }
+    else if (!it.preco) { decisao = "Sem custo"; alertas.push("o catálogo não trouxe o preço de compra"); }
     else if (!r && !cs.length) { decisao = "Não comparado"; }
     else if (b && b.margemPct < 0.1) { decisao = "Descartar"; cls = "n"; alertas.push(`margem abaixo de 10% mesmo no melhor canal (${pct(b.margemPct)})`); }
     else if (b && sat && sat.nivel === "alta" && b.margemPct < 0.2) { decisao = "Descartar"; cls = "n"; alertas.push("mercado saturado e margem abaixo de 20%"); }
     else if (!cs.length) { decisao = "Conferir na mão"; cls = "e"; alertas.push("não achei o mesmo item nos marketplaces: confira pelos links e use “É o mesmo: usar”"); }
+    else if (b && b.score < 70) { decisao = "Conferir na mão"; cls = "e"; alertas.push(`semelhança ${b.score}% no ${b.mp.nome}: confira se é o mesmo item antes de confiar no lucro`); }
+    else if (doisItens) { decisao = "Conferir na mão"; cls = "e"; alertas.push("o nome lido do PDF parece ter 2 produtos juntos: confira nome e preço no catálogo"); }
     else if (nota >= 65 && conf >= 60) { decisao = "Promissor"; cls = "c"; }
     else { decisao = "Analisar"; cls = "e"; if (conf < 60) alertas.push("faltam dados para uma nota firme"); }
     if (sz && sz.tipo === "sazonal") alertas.push(`sazonal: pico em ${sz.picos.join(", ")}`);
@@ -578,7 +616,7 @@
       // etapa 2: Shopee, Amazon e Magalu só para os melhores do ML (e os que o ML não achou ficam para conferir)
       if (!parar) {
         const k = custos();
-        const top = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => (scan.precos || {})[x.it.i] && scan.precos[x.it.i].parcial && x.a.mlm && !["Descartar", "Sem custo"].includes(x.a.decisao))
+        const top = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => (scan.precos || {})[x.it.i] && scan.precos[x.it.i].parcial && x.a.mlm && !["Descartar", "Sem custo", "Fora da regra"].includes(x.a.decisao))
           .sort((x, y) => (y.a.nota ?? 0) - (x.a.nota ?? 0)).slice(0, k.completos);
         t0 = Date.now();
         progresso.total = top.length; progresso.feito = 0;
@@ -592,7 +630,7 @@
       }
       if (!parar) {
         const k = custos();
-        const cands = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => x.a.mlm && x.a.mlm.x.itemId && !["Descartar", "Sem custo"].includes(x.a.decisao) && !(scan.hist || {})[x.it.i])
+        const cands = itensDoScan().map((it) => ({ it, a: analise(it) })).filter((x) => x.a.mlm && x.a.mlm.x.itemId && !["Descartar", "Sem custo", "Fora da regra"].includes(x.a.decisao) && !(scan.hist || {})[x.it.i])
           .sort((x, y) => (y.a.nota ?? 0) - (x.a.nota ?? 0)).slice(0, k.aprofundar);
         for (let j = 0; j < cands.length && !parar; j++) {
           msg(`Etapa 3 de 3 · aprofundando os melhores (vende todo mês ou é sazonal?): ${j + 1} de ${cands.length} · ~30 s cada.`);
@@ -633,7 +671,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
   /* ---------- relatório Excel ---------- */
   async function relatorioExcel() {
     const X = await carregaXLSX(), k = custos(), its = itensDoScan(), linhas = its.map((it) => ({ it, a: analise(it) }));
-    const ordem = { Promissor: 0, Analisar: 1, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Sem dados": 6 };
+    const ordem = { Promissor: 0, Analisar: 1, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Fora da regra": 6, "Sem dados": 6 };
     linhas.sort((x, y) => (ordem[x.a.decisao] ?? 9) - (ordem[y.a.decisao] ?? 9) || (y.a.nota ?? -1) - (x.a.nota ?? -1));
     const canal = (it, c) => { const r = (scan.precos || {})[it.i]; const m = r ? casar(it, r[c]) : null; const man = ((scan.manual || {})[it.i] || {})[c]; return { preco: man ?? (m ? m.x.preco : ""), vendas: m ? m.x.vendasTxt || "" : "", link: m ? m.x.url || "" : (r && r[c] && r[c].link) || "", sim: man != null ? "confirmado" : m ? m.score + "%" : "" }; };
     const cab = ["Decisão", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
@@ -648,7 +686,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const wb = X.utils.book_new();
     const cont = (d) => linhas.filter((x) => x.a.decisao === d).length;
     const resumo = [["Relatório do Scanner de catálogos — RADAR CASAS KING"], ["Gerado em", new Date().toLocaleString("pt-BR")], ["Catálogos", (scan.arquivos || [scan.arquivo]).join(", ")], ["Produtos", its.length],
-      ["Promissores", cont("Promissor")], ["Analisar", cont("Analisar")], ["Conferir na mão", cont("Conferir na mão")], ["Descartar", cont("Descartar")], ["Não comparados", cont("Não comparado")], [],
+      ["Promissores", cont("Promissor")], ["Analisar", cont("Analisar")], ["Conferir na mão", cont("Conferir na mão")], ["Descartar", cont("Descartar")], ["Fora da regra (moda íntima, eletro, marca de terceiro)", cont("Fora da regra")], ["Não comparados", cont("Não comparado")], [],
       ["PREMISSAS (edite no Radar se mudar)"], ...[...new Set(its.map((x) => x.fornecedor))].map((f) => { const uf = ufDe({ fornecedor: f }); return ["UF de " + f, `${uf} — ICMS de entrada ${icmsPct(uf)}% ${(scan.ufAuto || {})[f] ? "(achado no catálogo)" : "(escolhido/padrão)"}`]; }),
       ["ICMS de entrada", k.icmsOn ? `ligado: ${k.internaMS}% (MS) − interestadual (7% Sul/Sudeste exceto ES, 12% demais) — ESTIMADO, confirmar com o contador (Decreto MS 15.184/2019 pode dispensar para MEI)` : "desligado (você informou que não paga)"], ["DAS MEI por mês (R$)", k.das], ["Outros custos fixos por mês (R$)", k.fixos], ["Gasolina por mês (R$)", k.gasolina], ["Embalagem por unidade (R$)", k.emb], ["Devoluções (%)", k.perdas], ["Quebra/avaria (%)", k.quebra], ["Unidades vendidas por mês (rateio)", k.unidMes], ["Frete do fornecedor (% da compra)", k.frete + " — ESTIMADO, troque pelo frete real"],
       ["Embalagem por unidade (R$)", k.emb], ["Anúncios (% do preço)", k.ads], ["Perdas/devoluções (%)", k.perdas], ["Margem alvo (%)", k.alvo], ["Taxas dos marketplaces", "referência nov/2026 cadastrada no Radar (confirmar no painel de cada canal)"], [],
@@ -661,7 +699,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const mk = (rows) => { const w = X.utils.aoa_to_sheet([cab, ...rows]); w["!cols"] = cab.map((c, i) => ({ wch: i === 3 ? 45 : /link/i.test(c) ? 30 : /Motivos|Alertas/.test(c) ? 60 : 14 })); w["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: cab.length - 1 } }) }; return w; };
     X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Promissor" || d[0] === "Analisar")), "Melhores");
     X.utils.book_append_sheet(wb, mk(dados), "Todos (ranking)");
-    X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Descartar")), "Descartados");
+    X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Descartar" || d[0] === "Fora da regra")), "Descartados");
     X.writeFile(wb, `radar-catalogos-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
@@ -735,7 +773,7 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
 <p class="mut" style="margin:4px 0 8px">A varredura tem 3 etapas: 1) preço do <b>mesmo item</b> no Mercado Livre para todos (3 por vez, rápido); 2) Shopee, Amazon e Magalu para os ${k.completos} melhores (a Shopee abre numa aba do seu Chrome); 3) aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
-<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Analisar", "Conferir na mão", "Descartar", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
+<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Analisar", "Conferir na mão", "Descartar", "Fora da regra", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
 <label class="mut" style="margin-left:auto">Ordem <select id="scOrd"><option value="catalogo"${ordSel === "catalogo" ? " selected" : ""}>do catálogo</option><option value="nota"${ordSel === "nota" ? " selected" : ""}>maior nota</option></select></label></div>
 ${!avancado ? `<div class="sc-lista">${mostra.map(({ it, a }) => cartao(it, a)).join("")}</div>${ord.length > LIM ? `<p style="text-align:center"><button class="sec" id="scMais">Mostrar mais ${Math.min(100, ord.length - LIM)} de ${ord.length - LIM}</button></p>` : ""}` : `<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda (ML)</th><th>Lucro por canal (já tirando taxas)</th><th>Preço sugerido x concorrente</th><th>Análise</th><th>Comparar</th><th></th></tr></thead><tbody>${mostra.map(({ it, a }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, (scan.arquivos || []).length > 1 && it.fornecedor].filter(Boolean).join(" · "))}</span></td>
 <td class="n">${brl(it.preco)}${a.custoReal ? `<br><span class="mut" style="font-size:12px">real ${brl(a.custoReal)}</span>` : ""}</td><td class="n">${it.minimo ?? "—"} ${esc(it.unidade)}</td>
