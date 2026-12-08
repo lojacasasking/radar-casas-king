@@ -276,6 +276,18 @@
           const abaixo = pg.blocos.filter((o) => o !== b && o.y < b.y && b.y - (o.y + o.h) < Math.max(14, b.h * 1.5) && sobrepoe(o, b) && MEDIDA.test(o.t) && !RE_P.test(o.t)).sort((x, y) => y.y - x.y || Math.abs(cx(x) - cx(b)) - Math.abs(cx(y) - cx(b)))[0];
           if (abaixo && !nome.includes(abaixo.t)) nome += " " + abaixo.t;
         }
+        // variação de tamanho ("Lençol Queen", "Casal") sem o nome do produto: junta o título do grupo acima (ex.: "JG Cama 300 Fios Ricamo")
+        const VAR = /\b(casal|queen|king|super king|solteir\w*|berco|ber[çc]o|p|m|g|gg|\d+\s*cad\w*)\b/i;
+        if (nome && VAR.test(nome) && (nome.match(/[a-zà-ú]{4,}/gi) || []).filter((w) => !/^(len[çc]ol|len[çc][óo]is|jogo|cama|casal|queen|king|super|solteir\w*|fronha|fronhas|elastico|el[áa]stico|com|sem|pe[çc]as|cozinha|cadeiras?)$/i.test(w)).length < 1) {
+          const hN = Math.min(...[b, ...pg.blocos.filter((o) => o.y > b.y && o.y < P.yTop + 1 && sobrepoe(o, b))].map((o) => o.h));
+          const cab = pg.blocos.filter((o) => o.y > P.yTop && o.h >= hN * 1.15 && !RE_P.test(o.t) && /[a-zà-ú]{3,}/i.test(o.t) && !VAR.test(o.t)).sort((x, y) => x.y - y.y)[0];
+          if (cab) {
+            const grupo = [cab]; let top = cab.y + cab.h;
+            for (const o of pg.blocos.filter((o) => o.y > cab.y && !RE_P.test(o.t)).sort((x, y) => x.y - y.y)) { if (o.y - top > cab.h * 1.2 || o.h < cab.h * 0.7) break; grupo.push(o); top = o.y + o.h; if (grupo.length >= 3) break; }
+            const titulo = grupo.sort((x, y) => y.y - x.y).map((o) => o.t).join(" ");
+            if (!norm(nome).includes(norm(titulo))) { const tw = new Set(expande(titulo).split(/\s+/)); const resto = nome.split(/\s+/); while (resto.length > 1 && tw.has(expande(resto[0]))) resto.shift(); nome = titulo + " " + resto.join(" "); }
+          }
+        }
         // nome fraco ("Banho: 0,80x1,50", "Queen", "5 Peças", "CONTÉM: …"): herda o último nome forte da página
         const palavras = (t) => (t.match(/[a-zà-ú]{4,}/gi) || []).filter((w) => !/^(banho|rosto|piso|lavabo|social|queen|casal|solteir\w*|king|pe[çc]as|cont[ée]m|toalhas?)$/i.test(w));
         if (nome && palavras(nome).length < 1 && pg.titulo === undefined) { const t = pg.blocos.filter((o) => !RE_P.test(o.t) && /[a-zà-ú]{4,}/i.test(o.t)).sort((x, y) => y.h - x.h)[0]; pg.titulo = t && t.h >= b.h * 1.2 ? t.t.replace(/^toalhas$/i, "Toalha").replace(/^len[çc][óo]is$/i, "Lençol") : null; }
@@ -355,7 +367,7 @@
 
   /* ---------- premissas de custo (editáveis, guardadas neste navegador) ---------- */
   // custos da Casas King (MEI/SIMEI em Campo Grande-MS). Tudo editável na tela; ESTIMADO até o contador confirmar.
-  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 6, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150 };
+  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 6, perdas: 2, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150, freteKg: 2 };
   const custos = () => { try { return { ...CUSTO_PADRAO, ...JSON.parse(localStorage.getItem("rck-scan-custos") || "{}") }; } catch (e) { return { ...CUSTO_PADRAO }; } };
   const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   // alíquota interestadual de ICMS para MS: origem Sul/Sudeste (exceto ES) = 7%; demais = 12%; dentro de MS = sem diferença
@@ -363,10 +375,21 @@
   const ufDe = (it) => ((scan.ufs || {})[it.fornecedor] || custos().uf || "GO").toUpperCase();
   function icmsPct(uf) { const k = custos(); if (!k.icmsOn) return 0; const i = interestadual(uf); return i == null ? 0 : Math.max(0, k.internaMS - i); }
   // custo real por unidade = (catálogo + frete) + ICMS de entrada sobre (catálogo + frete) + custos fixos da empresa rateados
+  // peso ESTIMADO por tipo de produto (kg por unidade; "un" = multiplica pela quantidade do jogo/kit)
+  const PESOS = [[/toalha de (banho|banhao)|toalha banhao|banhao/, 0.45], [/toalha de rosto|toalha rosto/, 0.15], [/toalha de piso|piso/, 0.25], [/toalha de mesa/, 0.6], [/jogo (de )?toalhas?/, 0.4, "un"],
+    [/edredom|edredon/, 2.2], [/colcha|cobre leito|cobreleito/, 2], [/cobertor/, 1.8], [/manta/, 1.5], [/jogo (de )?cama.*king|lencol.*king/, 1.6], [/jogo (de )?cama.*queen|lencol.*queen/, 1.4], [/jogo (de )?cama|lencol.*casal/, 1.2], [/lencol/, 0.9], [/travesseiro/, 0.7], [/fronha/, 0.15],
+    [/cortina.*blackout|blackout/, 1.8], [/cortina/, 1.2], [/passadeira/, 0.6], [/tapete/, 0.8], [/capa de sofa/, 1.2], [/capa de almofada/, 0.15], [/almofada/, 0.4], [/caminho de mesa/, 0.3], [/jogo americano/, 0.3],
+    [/pano de (prato|copa)|cobre tudo/, 0.08, "un"], [/jogo (de )?cozinha|capa.*(eletro|cozinha)/, 0.5], [/capa de cadeira|capas de cadeira/, 0.15, "un"], [/pote/, 0.3, "un"], [/copo|taca/, 0.3, "un"], [/garrafa/, 0.6], [/travessa/, 0.8], [/faca/, 0.1, "un"], [/cesta/, 0.4, "un"], [/porta tempero/, 0.08, "un"]];
+  function pesoDe(it) {
+    const t = expande(it.produto);
+    for (const [re, kg, un] of PESOS) if (re.test(t)) return +(kg * (un ? qtd(it.produto) || 1 : 1)).toFixed(2);
+    return null;
+  }
   function custoParte(it) {
     if (!it.preco) return null;
-    const k = custos(), uf = ufDe(it), fr = it.preco * (k.frete / 100), ic = (it.preco + fr) * (icmsPct(uf) / 100), fx = k.unidMes > 0 ? (k.das + k.fixos) / k.unidMes : 0, gs = k.unidMes > 0 ? k.gasolina / k.unidMes : 0;
-    return { catalogo: it.preco, frete: fr, icms: ic, icmsPct: icmsPct(uf), uf, fixo: fx, gasolina: gs, total: it.preco + fr + ic + fx + gs };
+    const k = custos(), peso = pesoDe(it), porKg = k.freteKg > 0 && peso != null;
+    const uf = ufDe(it), fr = porKg ? k.freteKg * peso : it.preco * (k.frete / 100), ic = (it.preco + fr) * (icmsPct(uf) / 100), fx = k.unidMes > 0 ? (k.das + k.fixos) / k.unidMes : 0, gs = k.unidMes > 0 ? k.gasolina / k.unidMes : 0;
+    return { catalogo: it.preco, frete: fr, peso, freteTxt: porKg ? `${peso} kg × ${brl(k.freteKg)}/kg, peso estimado` : `${k.frete}% da compra`, icms: ic, icmsPct: icmsPct(uf), uf, fixo: fx, gasolina: gs, total: it.preco + fr + ic + fx + gs };
   }
   const custoReal = (it) => { const c = custoParte(it); return c ? c.total : null; };
   // descobre a UF do fornecedor pelo texto do catálogo: CEP, " - GO", "/GO", capitais e cidades grandes
@@ -401,18 +424,35 @@
   // quantidade do anúncio/produto: kit 10, 12 unidades, jogo 6, pack 3, 6 cadeiras (null = não diz)
   function qtd(t) {
     const x = expande(t);
-    const m = x.match(/\bkit\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:unidades|unids?|und|un)\b/) || x.match(/\bpack\s*(?:c\/|com|de)?\s*(\d{1,3})\b/) || x.match(/\bjogo\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:pecas|cadeiras|lugares|toalhas|panos|potes|tacas|copos|facas|pares)\b/) || x.match(/\bc\/\s*(\d{1,3})\b/);
-    return m ? +m[1] : null;
+    const m = x.match(/\bkit\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:unidades|unids?|und|un)\b/) || x.match(/\bpack\s*(?:c\/|com|de)?\s*(\d{1,3})\b/) || x.match(/\bjogo\s*(?:c\/|com|de)?\s*(\d{1,3})\b(?!\s*(?:cm|mm|ml|l|m|g|kg|x)\b)/) || x.match(/\b(\d{1,3})\s*(?:pecas|cadeiras|lugares|toalhas|panos|potes|tacas|copos|facas|pares|tapetes)\b/) || x.match(/\bc\/\s*(\d{1,3})\b/);
+    const ini = !m && x.match(/^\s*(\d{1,2})\s+(?!x\b|cm\b|m\b|mm\b|ml\b|l\b|g\b|kg\b|fios\b|lugares\b|cadeiras\b)[a-z]/);
+    return m ? +m[1] : ini ? +ini[1] : null;
   }
+  // medidas "AxB" normalizadas em cm, sem ordem (0,50x0,80 = 50x80 = 80x50)
+  function medidas(t) {
+    const out = new Set();
+    for (const m of norm(t).matchAll(/(\d+(?:[.,]\d+)?)\s*(?:m|cm)?\s*x\s*(\d+(?:[.,]\d+)?)/g)) {
+      const v = [m[1], m[2]].map((n) => { let x = parseFloat(n.replace(",", ".")); if (x < 10) x *= 100; return Math.round(x); }).sort((a, b) => a - b);
+      out.add(v.join("x"));
+    }
+    return out;
+  }
+  // palavras que querem dizer a mesma coisa nos anúncios (já sem acento e no singular)
+  const SIN = { cozinha: ["eletrodomestico", "eletro"], banhao: ["banho", "gigante"], lencol: ["lencoi"], lencoi: ["lencol"], cortina: ["cortinado"], tapete: ["capacho"], completao: ["completo"], cadeira: ["cadeiras"], cadeiras: ["cadeira"], estampada: ["estampado", "estampa"], toalha: ["toalhas"] };
   // o anúncio é o MESMO item? nome (≥50% das palavras), números e quantidade iguais
   function bate(it, x, ts, ns) {
     if (x.preco == null) return 0;
     const tc = new Set(toks(x.titulo)), nc = new Set(nums(x.titulo));
-    const score = ts.filter((w) => tc.has(w)).length / ts.length;
+    const tem = (w) => tc.has(w) || (SIN[w] || []).some((v) => tc.has(v));
+    const score = ts.filter(tem).length / ts.length;
     if (score < 0.5) return 0;
     if (ns.length && ns.filter((n) => nc.has(n)).length / ns.length < 0.5) return 0;
     const qs = qtd(it.produto) || 1, ql = qtd(x.titulo) || 1;
     if (qs !== ql) return 0; // kit/pacote ou jogo de outro tamanho não é o mesmo item
+    const ms = medidas(it.produto), ml = medidas(x.titulo);
+    if (ms.size && ml.size && ![...ms].some((v) => ml.has(v))) return 0; // medida diferente (ex.: cortina 1,80x2,80 x 2,80x1,40)
+    const cr = custoReal(it);
+    if (cr && (x.preco > cr * 12 || (x.preco > cr * 5 && score < 0.8))) return 0; // preço muito acima do custo com nome só parecido: outro produto (ex.: cadeiras de jantar)
     return score;
   }
   const toks = (t) => [...new Set(expande(t).replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w.length >= 3 && !PARA.has(w) && !/^\d/.test(w)).map(stem))];
@@ -421,10 +461,12 @@
     if (!canal || !canal.ok || !canal.itens) return null;
     const ts = toks(it.produto + " " + it.marca + " " + it.modelo).slice(0, 7), ns = nums(it.produto);
     if (!ts.length) return null;
+    const cands = canal.itens.map((x) => ({ x, score: Math.round(bate(it, x, ts, ns) * 100) })).filter((c) => c.score);
+    if (!cands.length) return null;
+    const topo = Math.max(...cands.map((c) => c.score));
     let melhor = null;
-    for (const x of canal.itens) {
-      const score = bate(it, x, ts, ns); if (!score) continue;
-      const c = { x, score: Math.round(score * 100) };
+    for (const c of cands.filter((c) => c.score >= topo - 15)) { // entre os mais parecidos, o que mais vende
+      const x = c.x;
       if (!melhor || (x.vendas || 0) > (melhor.x.vendas || 0) || ((x.vendas || 0) === (melhor.x.vendas || 0) && c.score > melhor.score)) melhor = c;
     }
     return melhor;
@@ -577,7 +619,8 @@
     $("#scMsg").textContent = msg;
     if (botao) { const p = document.createElement("div"); p.className = "mut"; p.style.cssText = "font-size:12px;margin-top:4px;color:var(--bad,#b3261e);max-width:220px"; p.innerHTML = `Extensão ${EXT_MIN} não encontrada. <a href="#extensao">Como atualizar</a>`; if (!botao.nextElementSibling || !botao.nextElementSibling.classList.contains("mut")) botao.after(p); }
   }
-  const termoDe = (it) => [it.produto, it.marca, it.modelo].filter(Boolean).join(" ").slice(0, 90);
+  // termo de busca: abreviações do catálogo por extenso (JG Coz 11 Pçs → jogo cozinha 11 pecas), sem medida de rosto quando houver 2
+  const termoDe = (it) => expande([it.produto, it.modelo].filter(Boolean).join(" ")).replace(/\bc\/\s*/g, "com ").replace(/\s+/g, " ").trim().slice(0, 90);
   let pular = [];
   async function comparar(i, botao, semDesenho, soMl) {
     const it = itensDoScan().find((x) => x.i === i); if (!it) return;
@@ -674,11 +717,11 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const ordem = { Promissor: 0, Analisar: 1, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Fora da regra": 6, "Sem dados": 6 };
     linhas.sort((x, y) => (ordem[x.a.decisao] ?? 9) - (ordem[y.a.decisao] ?? 9) || (y.a.nota ?? -1) - (x.a.nota ?? -1));
     const canal = (it, c) => { const r = (scan.precos || {})[it.i]; const m = r ? casar(it, r[c]) : null; const man = ((scan.manual || {})[it.i] || {})[c]; return { preco: man ?? (m ? m.x.preco : ""), vendas: m ? m.x.vendasTxt || "" : "", link: m ? m.x.url || "" : (r && r[c] && r[c].link) || "", sim: man != null ? "confirmado" : m ? m.score + "%" : "" }; };
-    const cab = ["Decisão", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
+    const cab = ["Decisão", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Peso estimado (kg)", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
       "ML preço (mesmo item)", "ML vendidos", "ML semelhança", "ML link", "Amazon preço", "Amazon compras", "Amazon link", "Magalu preço", "Magalu avaliações", "Magalu link", "Shopee preço confirmado por você",
        ...["ml", "shopee", "amazon", "magalu"].flatMap((c) => [`${CANAL_NOMES[c]}: preço sugerido`, `${CANAL_NOMES[c]}: taxa do marketplace no sugerido (R$)`, `${CANAL_NOMES[c]}: lucro no sugerido (R$)`, `${CANAL_NOMES[c]}: concorrente mais vendido`, `${CANAL_NOMES[c]}: menor concorrente`, `${CANAL_NOMES[c]}: sugerido x concorrente`]), "Melhor canal", "Lucro/un. (R$)", "Margem %", `Custo máx. no catálogo p/ ${k.alvo}%`, "Anúncios no ML", "% patrocinados ML", "Saturação", "Sazonalidade", "Média vendas/mês (ML)", "Motivos", "Alertas"];
     const dados = linhas.map(({ it, a }) => { const ml = canal(it, "ml"), am = canal(it, "amazon"), mg = canal(it, "magalu"), sh = ((scan.manual || {})[it.i] || {}).shopee; const r = (scan.precos || {})[it.i] || {};
-      return [a.decisao, a.nota ?? "", a.conf || "", it.produto, it.fornecedor, it.codigo, it.ean, it.preco ?? "", ...(() => { const cp = custoParte(it); return cp ? [cp.uf, +cp.frete.toFixed(2), +cp.icms.toFixed(2), cp.icmsPct, +cp.fixo.toFixed(2), +cp.gasolina.toFixed(2), +cp.total.toFixed(2)] : [ufDe(it), "", "", "", "", "", ""]; })(), it.minimo ?? "",
+      return [a.decisao, a.nota ?? "", a.conf || "", it.produto, it.fornecedor, it.codigo, it.ean, it.preco ?? "", ...(() => { const cp = custoParte(it); return cp ? [cp.uf, cp.peso ?? "", +cp.frete.toFixed(2), +cp.icms.toFixed(2), cp.icmsPct, +cp.fixo.toFixed(2), +cp.gasolina.toFixed(2), +cp.total.toFixed(2)] : [ufDe(it), "", "", "", "", "", "", ""]; })(), it.minimo ?? "",
         ml.preco, ml.vendas, ml.sim, ml.link, am.preco, am.vendas, am.link, mg.preco, mg.vendas, mg.link, sh ?? "",
         ...["ml", "shopee", "amazon", "magalu"].flatMap((c) => { const g = sugestao(it, c); return g ? [+g.sug.toFixed(2), g.mk ? +g.mk.total.toFixed(2) : "", g.lucro != null ? +g.lucro.toFixed(2) : "", g.cc && g.cc.mais != null ? g.cc.mais : "", g.cc ? g.cc.min : "", g.txt] : ["", "", "", "", "", ""]; }),
         a.b ? a.b.mp.nome : "", a.b ? +a.b.margem.toFixed(2) : "", a.b ? +(a.b.margemPct * 100).toFixed(1) : "", a.b ? +a.b.pagarMax.toFixed(2) : "",
@@ -728,7 +771,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const t = window.RadarMulti._calcula(mp, { preco: pv, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: 0, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return "";
     const dev = pv * k.perdas / 100, qb = pv * k.quebra / 100, ex = (t.extra && t.extra.v) || 0;
     const L = [["Comissão do ML (" + (t.t && t.t.pct != null ? t.t.pct + "%" : "") + ")", t.comissao], ["Tarifa fixa do ML", t.fixa], ["Frete pago pelo vendedor", t.frete], ["Outras taxas do ML", ex], [`Anúncios (${k.ads}%)`, t.ads], [`Devoluções (${k.perdas}%)`, dev], [`Quebra/avaria (${k.quebra}%)`, qb], ["Embalagem", k.emb],
-      ["Produto no catálogo", cp.catalogo], [`Frete do fornecedor (${k.frete}%)`, cp.frete], [`ICMS de entrada ${cp.uf}→MS (${cp.icmsPct}%)`, cp.icms], ["DAS + custos fixos (rateio)", cp.fixo], ["Gasolina (rateio)", cp.gasolina]].filter((x) => x[1]);
+      ["Produto no catálogo", cp.catalogo], [`Frete do fornecedor (${cp.freteTxt})`, cp.frete], [`ICMS de entrada ${cp.uf}→MS (${cp.icmsPct}%)`, cp.icms], ["DAS + custos fixos (rateio)", cp.fixo], ["Gasolina (rateio)", cp.gasolina]].filter((x) => x[1]);
     const tot = L.reduce((s2, x) => s2 + x[1], 0), lucro = pv - tot;
     return `<details class="sc-conta" style="margin-top:6px"><summary style="cursor:pointer"><b>Conta completa no Mercado Livre</b> · vendendo a ${brl(pv)} sobra <b style="color:${lucro >= 0 ? "var(--ok)" : "var(--bad)"}">${brl(lucro)}</b> (${pct(lucro / pv)})</summary>
 <table style="font-size:13px;margin-top:4px"><tbody><tr><td>Preço de venda ${man != null ? "(confirmado)" : "(sugerido p/ " + k.alvo + "%)"}</td><td class="n">${brl(pv)}</td></tr>${L.map(([n, v]) => `<tr><td class="mut">− ${esc(n)}</td><td class="n">${brl(v)}</td></tr>`).join("")}<tr><td><b>= Lucro por unidade</b></td><td class="n"><b>${brl(lucro)}</b></td></tr></tbody></table>
@@ -768,7 +811,7 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <p style="margin:8px 0 4px"><b>Estado de cada fornecedor</b> <span class="mut">(lido do catálogo: CEP, cidade ou "– UF"; troque se estiver errado)</span></p>
 <div class="calc">${[...new Set(itens.map((x) => x.fornecedor))].map((f) => { const uf = ufDe({ fornecedor: f }), auto = (scan.ufAuto || {})[f] && (scan.ufs || {})[f]; return `<div><label class="mut" style="display:block">${esc(f)} <span class="tag ${auto ? "b" : (scan.ufs || {})[f] ? "c" : "e"}">${auto ? "achado no catálogo" : (scan.ufs || {})[f] ? "você escolheu" : "padrão"}</span></label><select data-ufforn="${esc(f)}" style="width:100%">${UFS.map((u) => `<option${u === uf ? " selected" : ""}>${u}</option>`).join("")}</select><span class="mut" style="font-size:12px">ICMS na entrada: ${icmsPct(uf)}%${interestadual(uf) != null ? ` (${k.internaMS}% MS − ${interestadual(uf)}% interestadual)` : " (mesmo estado)"}</span></div>`; }).join("")}</div>
 <p style="margin:10px 0 4px"><b>Custos da Casas King</b></p>
-<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["frete", "Frete do fornecedor (% da compra)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios (% do preço)"], ["perdas", "Devoluções (% do preço)"], ["quebra", "Quebra/avaria (% do preço)"], ["das", "DAS MEI por mês (R$)"], ["gasolina", "Gasolina por mês (R$: correio, coleta, fornecedor)"], ["fixos", "Outros custos fixos por mês (R$: internet, aluguel, contador…)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["completos", "Quantos buscar na Shopee, Amazon e Magalu"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
+<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["freteKg", "Frete do fornecedor por kg (R$; 0 = usar %)"], ["frete", "Frete do fornecedor (% da compra, quando não sei o peso)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios (% do preço)"], ["perdas", "Devoluções (% do preço)"], ["quebra", "Quebra/avaria (% do preço)"], ["das", "DAS MEI por mês (R$)"], ["gasolina", "Gasolina por mês (R$: correio, coleta, fornecedor)"], ["fixos", "Outros custos fixos por mês (R$: internet, aluguel, contador…)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["completos", "Quantos buscar na Shopee, Amazon e Magalu"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
 <p class="mut" style="margin:6px 0 0"><span class="tag e">estimado</span> Custo real por unidade = catálogo + frete + ICMS de entrada sobre (catálogo + frete) + (DAS + fixos) ÷ unidades do mês. Taxas de cada marketplace, anúncios, perdas e embalagem saem do preço de venda. DAS MEI 2026 = R$ 81,05 de INSS + R$ 1 de ICMS (comércio). ICMS de entrada: MS cobra a diferença entre a alíquota interna (17%) e a interestadual (7% de SP, RJ, MG, PR, SC, RS; 12% dos demais, como GO = 5%). O Decreto MS 15.184/2019 dispensa essa diferença para MEI em alguns casos: <b>confirme com o seu contador</b> e, se não pagar, ponha 0 em "Cobrar ICMS". Produto com ST já recolhida pode não ter essa diferença.</p></details>
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
