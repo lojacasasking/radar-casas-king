@@ -555,10 +555,11 @@
     if (!ml || !ml.ok) return null;
     let p = 0; const mot = [];
     if (ml.anuncios != null) { if (ml.anuncios > 2000) { p += 2; } else if (ml.anuncios > 500) p += 1; mot.push(`${ml.anuncios.toLocaleString("pt-BR")} anúncios`); }
-    if (ml.pctPatrocinado != null) { if (ml.pctPatrocinado > 40) p += 2; else if (ml.pctPatrocinado > 20) p += 1; mot.push(`${ml.pctPatrocinado}% patrocinados`); }
+    // patrocinados só aparecem na página renderizada; 0% na leitura por fetch = "não visto", nunca "ninguém investe"
+    if (ml.pctPatrocinado) { if (ml.pctPatrocinado > 40) p += 2; else if (ml.pctPatrocinado > 20) p += 1; mot.push(`${ml.pctPatrocinado}% patrocinados`); } else mot.push("anúncios patrocinados: não vistos");
     if (ml.oficiais >= 3) { p++; mot.push(`${ml.oficiais} lojas oficiais`); }
     if (ml.min != null && ml.mediana && ml.min < ml.mediana * 0.7) { p++; mot.push(`guerra de preço (${brl(ml.min)} x mediana ${brl(ml.mediana)})`); }
-    const nivel = ml.anuncios == null && ml.pctPatrocinado == null ? "indeterminada" : p <= 1 ? "baixa" : p <= 3 ? "moderada" : "alta";
+    const nivel = ml.anuncios == null && !ml.pctPatrocinado ? "indeterminada" : p <= 1 ? "baixa" : p <= 3 ? "moderada" : "alta";
     return { nivel, txt: mot.join(", ") };
   }
   const lerp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -770,7 +771,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
         ml.preco, ml.vendas, ml.sim, ml.link, am.preco, am.vendas, am.link, mg.preco, mg.vendas, mg.link, sh ?? "",
         ...["ml", "shopee", "amazon", "magalu"].flatMap((c) => { const g = sugestao(it, c); return g ? [+g.sug.toFixed(2), g.mk ? +g.mk.total.toFixed(2) : "", g.lucro != null ? +g.lucro.toFixed(2) : "", g.cc && g.cc.mais != null ? g.cc.mais : "", g.cc ? g.cc.min : "", g.txt] : ["", "", "", "", "", ""]; }),
         a.b ? a.b.mp.nome : "", a.b ? +a.b.margem.toFixed(2) : "", a.b ? +(a.b.margemPct * 100).toFixed(1) : "", a.b ? +a.b.pagarMax.toFixed(2) : "",
-        r.ml && r.ml.anuncios != null ? r.ml.anuncios : "", r.ml && r.ml.pctPatrocinado != null ? r.ml.pctPatrocinado : "", a.sat ? a.sat.nivel : "", a.sz ? `${a.sz.tipo} (${a.sz.txt})` : "não aprofundado", a.sz && a.sz.mensal != null ? a.sz.mensal : "", a.motivos.join(" | "), a.alertas.join(" | ")]; });
+        r.ml && r.ml.anuncios != null ? r.ml.anuncios : "", r.ml && r.ml.pctPatrocinado ? r.ml.pctPatrocinado : "não visto", a.sat ? a.sat.nivel : "", a.sz ? `${a.sz.tipo} (${a.sz.txt})` : "não aprofundado", a.sz && a.sz.mensal != null ? a.sz.mensal : "", a.motivos.join(" | "), a.alertas.join(" | ")]; });
     const wb = X.utils.book_new();
     const cont = (d) => linhas.filter((x) => x.a.decisao === d).length;
     const resumo = [["Relatório do Scanner de catálogos — RADAR CASAS KING"], ["Gerado em", new Date().toLocaleString("pt-BR")], ["Catálogos", (scan.arquivos || [scan.arquivo]).join(", ")], ["Produtos", its.length],
