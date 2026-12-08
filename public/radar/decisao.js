@@ -556,15 +556,16 @@
   }
   const lerp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
   const FORA_NICHO = /calcinha|cueca|suti[aã]|lingerie|samba cancao|pijama|panela eletrica|chaleira|processador|liquidi?fi?cador|mixer|batedeira|ventilador|air ?fryer|fritadeira|cafeteira|sanduicheira|ferro de passar|eletric|127v|220v|bivolt/;
-  const MARCAS_3 = /\b(teka|jolitex|bene casa|mafratex|buddemeyer|santista|dohler|karsten|altenburg|camesa|tramontina|mondial|britania|philco|arno|oster|lepper|corttex|sultan|trussardi|kacyumara|cannon|atlantica|ricardo eletro|electrolux|multilaser)\b/;
+  const MARCAS_3 = /\b(teka|jolitex|bene casa|mafratex|buddemeyer|santista|dohler|karsten|altenburg|camesa|tramontina|mondial|britania|philco|arno|oster|lepper|corttex|sultan|trussardi|kacyumara|cannon|atlantica|ricardo eletro|electrolux|multilaser|hello kitty|disney|marvel|barbie|frozen|mickey|minnie|harry potter|pokemon|star wars|patrulha canina|turma da monica)\b/;
   // catálogo sem preço: quanto dá para pagar no fornecedor e ainda ter a margem alvo no ML (preço realista do mesmo item)
-  function custoMaxSemPreco(it) {
+  function custoMaxSemPreco(it, alvoPct) {
     const r = (scan.precos || {})[it.i]; if (!r || !window.RadarMulti) return null;
     const pc = precoCanal(it, "ml"); if (!pc || !pc.v) return null;
     const mp = (window.MARKETPLACES || []).find((m) => m.id === "ml_classico"); if (!mp) return null;
     const k = custos(), t = window.RadarMulti._calcula(mp, { preco: pc.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return null;
     const peso = pesoDe(it), ic = icmsPct(ufDe(it)) / 100, fx = k.unidMes > 0 ? (k.das + k.fixos + k.gasolina) / k.unidMes : 0;
-    const sobra = t.margem - (k.alvo / 100) * pc.v - fx - (k.freteKg > 0 && peso != null ? k.freteKg * peso * (1 + ic) : 0);
+    const alvo = alvoPct ?? k.alvo;
+    const sobra = t.margem - (alvo / 100) * pc.v - fx - (k.freteKg > 0 && peso != null ? k.freteKg * peso * (1 + ic) : 0);
     const div = (1 + ic) * (k.freteKg > 0 && peso != null ? 1 : 1 + k.frete / 100);
     const max = sobra / div;
     return max > 0 ? { max, preco: pc.v } : { max: 0, preco: pc.v };
@@ -586,19 +587,27 @@
     let soma = 0, peso = 0; for (const [w, v] of Object.values(partes)) { soma += w * v; peso += w; }
     const nota = peso ? Math.round((100 * soma) / peso) : null, conf = peso;
     let decisao = "Sem dados", cls = "n";
-    const fora = FORA_NICHO.test(norm(it.produto)) ? "fora do nicho (moda íntima ou eletro)" : MARCAS_3.test(norm(it.produto + " " + it.marca)) ? "marca de terceiro (revenda; regra: só fábrica)" : null;
+    const fora = FORA_NICHO.test(norm(it.produto)) ? "fora do nicho (moda íntima ou eletro)" : MARCAS_3.test(norm(it.produto + " " + it.marca)) ? "marca de terceiro ou licenciada (revenda; risco de denúncia no ML; regra: só fábrica)" : null;
     const doisItens = (() => { const w = norm(it.produto).split(/\s+/).filter((x) => x.length > 1); return w.length >= 4 && w.slice(2).join(" ").includes(w.slice(0, 2).join(" ")); })();
     if (fora) { decisao = "Fora da regra"; alertas.push(fora); }
     else if (!it.preco) {
       const cm = custoMaxSemPreco(it);
       if (cm && cm.max <= 0) { decisao = "Descartar"; alertas.push(`catálogo sem preço e nem de graça dá ${k.alvo}% no ML vendendo a ${brl(cm.preco)}`); }
-      else if (cm) { decisao = "Negociar"; cls = "e"; alertas.push(`catálogo sem preço: pague no máximo ${brl(cm.max)} por unidade para ter ${k.alvo}% no Mercado Livre vendendo a ${brl(cm.preco)} (mesmo item)`); motivos.push(`custo máximo p/ ${k.alvo}% no ML: ${brl(cm.max)}`); }
+      else if (cm) { decisao = "Negociar"; cls = "e"; const c10 = custoMaxSemPreco(it, 10), c20 = custoMaxSemPreco(it, 20); alertas.push(`catálogo sem preço: pague no máximo ${brl(cm.max)} por unidade para ter ${k.alvo}% no Mercado Livre vendendo a ${brl(cm.preco)} (mesmo item)`); if (c10 && c20) alertas.push(`tetos no ML: ${brl(Math.max(0, c20.max))} p/ 20% · ${brl(Math.max(0, c10.max))} p/ 10%`); motivos.push(`custo máximo p/ ${k.alvo}% no ML: ${brl(cm.max)}`); }
       else { decisao = "Sem custo"; alertas.push("o catálogo não trouxe o preço de compra"); }
     }
     else if (!r && !cs.length) { decisao = "Não comparado"; }
     else if (b && b.margemPct < 0.1) { decisao = "Descartar"; cls = "n"; alertas.push(`margem abaixo de 10% mesmo no melhor canal (${pct(b.margemPct)})`); }
     else if (b && sat && sat.nivel === "alta" && b.margemPct < 0.2) { decisao = "Descartar"; cls = "n"; alertas.push("mercado saturado e margem abaixo de 20%"); }
     else if (!cs.length) { decisao = "Conferir na mão"; cls = "e"; alertas.push("não achei o mesmo item nos marketplaces: confira pelos links e use “É o mesmo: usar”"); }
+    else if (b && b.margemPct >= 0.1 && b.margemPct < 0.2) {
+      decisao = "Margem apertada"; cls = "e";
+      const vend = mlm && mlm.x.vendas ? mlm.x.vendas : 0;
+      const papel = b.margem < 7 ? "Complemento de frete: só vale junto de outro item ou em Shopee/TikTok" : sz && sz.tipo === "sazonal" ? "Giro sazonal: compre perto do pico" : b.margem >= 15 && vend >= 1000 ? "Giro: lucro bom por venda e vende muito" : "Isca p/ kit: sozinho é fraco, use para completar um kit";
+      alertas.push(`margem ${pct(b.margemPct)} no ${b.mp.nome.replace(" (Clássico)", "")} (entre 10% e 20%) · papel: ${papel}`);
+      if (b.margem < 5) alertas.push(`lucro de ${brl(b.margem)} por venda: uma devolução come várias vendas`);
+      if (b.score < 70) alertas.push(`semelhança ${b.score}%: confira se é o mesmo item`);
+    }
     else if (b && b.score < 70) { decisao = "Conferir na mão"; cls = "e"; alertas.push(`semelhança ${b.score}% no ${b.mp.nome}: confira se é o mesmo item antes de confiar no lucro`); }
     else if (doisItens) { decisao = "Conferir na mão"; cls = "e"; alertas.push("o nome lido do PDF parece ter 2 produtos juntos: confira nome e preço no catálogo"); }
     else if (nota >= 65 && conf >= 60) { decisao = "Promissor"; cls = "c"; }
@@ -738,7 +747,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
   /* ---------- relatório Excel ---------- */
   async function relatorioExcel() {
     const X = await carregaXLSX(), k = custos(), its = itensDoScan(), linhas = its.map((it) => ({ it, a: analise(it) }));
-    const ordem = { Promissor: 0, Analisar: 1, Negociar: 1.5, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Fora da regra": 6, "Sem dados": 6 };
+    const ordem = { Promissor: 0, "Margem apertada": 0.5, Analisar: 1, Negociar: 1.5, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Fora da regra": 6, "Sem dados": 6 };
     linhas.sort((x, y) => (ordem[x.a.decisao] ?? 9) - (ordem[y.a.decisao] ?? 9) || (y.a.nota ?? -1) - (x.a.nota ?? -1));
     const canal = (it, c) => { const r = (scan.precos || {})[it.i]; const m = r ? casar(it, r[c]) : null; const man = ((scan.manual || {})[it.i] || {})[c]; return { preco: man ?? (m ? m.x.preco : ""), vendas: m ? m.x.vendasTxt || "" : "", link: m ? m.x.url || "" : (r && r[c] && r[c].link) || "", sim: man != null ? "confirmado" : m ? m.score + "%" : "" }; };
     const cab = ["Decisão", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Peso estimado (kg)", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
@@ -765,6 +774,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const w1 = X.utils.aoa_to_sheet(resumo); w1["!cols"] = [{ wch: 34 }, { wch: 110 }]; X.utils.book_append_sheet(wb, w1, "Resumo");
     const mk = (rows) => { const w = X.utils.aoa_to_sheet([cab, ...rows]); w["!cols"] = cab.map((c, i) => ({ wch: i === 3 ? 45 : /link/i.test(c) ? 30 : /Motivos|Alertas/.test(c) ? 60 : 14 })); w["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: cab.length - 1 } }) }; return w; };
     X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Promissor" || d[0] === "Analisar")), "Melhores");
+    X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Margem apertada")), "Margem 10-20%");
     X.utils.book_append_sheet(wb, mk(dados), "Todos (ranking)");
     X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Descartar" || d[0] === "Fora da regra")), "Descartados");
     X.writeFile(wb, `radar-catalogos-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -840,7 +850,7 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
 <p class="mut" style="margin:4px 0 8px">A varredura tem 3 etapas: 1) preço do <b>mesmo item</b> no Mercado Livre para todos (3 por vez, rápido); 2) Shopee, Amazon e Magalu para os ${k.completos} melhores (a Shopee abre numa aba do seu Chrome); 3) aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
-<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Analisar", "Negociar", "Conferir na mão", "Descartar", "Fora da regra", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
+<div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Margem apertada", "Analisar", "Negociar", "Conferir na mão", "Descartar", "Fora da regra", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
 <label class="mut" style="margin-left:auto">Ordem <select id="scOrd"><option value="catalogo"${ordSel === "catalogo" ? " selected" : ""}>do catálogo</option><option value="nota"${ordSel === "nota" ? " selected" : ""}>maior nota</option></select></label></div>
 ${!avancado ? `<div class="sc-lista">${mostra.map(({ it, a }) => cartao(it, a)).join("")}</div>${ord.length > LIM ? `<p style="text-align:center"><button class="sec" id="scMais">Mostrar mais ${Math.min(100, ord.length - LIM)} de ${ord.length - LIM}</button></p>` : ""}` : `<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda (ML)</th><th>Lucro por canal (já tirando taxas)</th><th>Preço sugerido x concorrente</th><th>Análise</th><th>Comparar</th><th></th></tr></thead><tbody>${mostra.map(({ it, a }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, (scan.arquivos || []).length > 1 && it.fornecedor].filter(Boolean).join(" · "))}</span></td>
 <td class="n">${brl(it.preco)}${a.custoReal ? `<br><span class="mut" style="font-size:12px">real ${brl(a.custoReal)}</span>` : ""}</td><td class="n">${it.minimo ?? "—"} ${esc(it.unidade)}</td>
