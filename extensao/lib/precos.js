@@ -116,7 +116,7 @@
   }
   async function shopee(termo) {
     const t = limpaTermo(termo);
-    const link = "https://shopee.com.br/search?keyword=" + encodeURIComponent(t);
+    const link = "https://shopee.com.br/search?keyword=" + encodeURIComponent(t) + "&sortBy=sales";
     if (!(typeof chrome !== "undefined" && chrome.tabs && chrome.scripting)) return { ok: false, motivo: "Leitura da Shopee indisponível nesta versão.", link };
     clearTimeout(fechaT);
     try {

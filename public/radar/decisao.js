@@ -374,12 +374,15 @@
 
   /* ---------- premissas de custo (editáveis, guardadas neste navegador) ---------- */
   // custos da Casas King (MEI/SIMEI em Campo Grande-MS). Tudo editável na tela; ESTIMADO até o contador confirmar.
-  const CUSTO_PADRAO = { uf: "GO", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 6, perdas: 3, alvo: 25, das: 82.05, fixos: 0, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150, freteKg: 2 };
-  const custos = () => { try { return { ...CUSTO_PADRAO, ...JSON.parse(localStorage.getItem("rck-scan-custos") || "{}") }; } catch (e) { return { ...CUSTO_PADRAO }; } };
-  const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
+  const CUSTO_PADRAO = { uf: "??", icmsOn: 1, internaMS: 17, frete: 5, emb: 2, ads: 10, adsShopee: 8, adsAmazon: 10, adsMagalu: 5, perdas: 3, alvo: 25, das: 82.05, fixos: 250, unidMes: 200, aprofundar: 15, completos: 60, quebra: 1, gasolina: 150, freteKg: 2 };
+  // v2 (08/12): padrões definitivos do Anderson; valores salvos antes disso para estes campos são trocados pelos novos
+  const custos = () => { try { const sv = JSON.parse(localStorage.getItem("rck-scan-custos") || "{}"); if (sv.v !== 2) { ["ads", "fixos", "uf", "perdas"].forEach((x) => delete sv[x]); } return { ...CUSTO_PADRAO, ...sv, v: 2 }; } catch (e) { return { ...CUSTO_PADRAO, v: 2 }; } };
+  // Anúncios por canal (% do preço): ML 10 (vendedor novo), Shopee 8, Amazon 10, Magalu 5 — editáveis
+  const adsDe = (mp) => { const k = custos(), id = (mp && mp.id) || ""; return id.startsWith("ml") ? k.ads : id === "shopee" ? k.adsShopee : id === "amazon" ? k.adsAmazon : id === "magalu" ? k.adsMagalu : k.ads; };
+  const UFS = "?? AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   // alíquota interestadual de ICMS para MS: origem Sul/Sudeste (exceto ES) = 7%; demais = 12%; dentro de MS = sem diferença
-  const interestadual = (uf) => (uf === "MS" ? null : ["SP", "RJ", "MG", "PR", "SC", "RS"].includes(uf) ? 7 : 12);
-  const ufDe = (it) => ((scan.ufs || {})[it.fornecedor] || custos().uf || "GO").toUpperCase();
+  const interestadual = (uf) => (uf === "MS" ? null : uf === "??" || ["SP", "RJ", "MG", "PR", "SC", "RS"].includes(uf) ? 7 : 12); // estado desconhecido: conta o pior caso (17% − 7% = 10%)
+  const ufDe = (it) => ((scan.ufs || {})[it.fornecedor] || custos().uf || "??").toUpperCase();
   function icmsPct(uf) { const k = custos(); if (!k.icmsOn) return 0; const i = interestadual(uf); return i == null ? 0 : Math.max(0, k.internaMS - i); }
   // custo real por unidade = (catálogo + frete) + ICMS de entrada sobre (catálogo + frete) + custos fixos da empresa rateados
   // peso ESTIMADO por tipo de produto (kg por unidade; "un" = multiplica pela quantidade do jogo/kit)
@@ -415,7 +418,7 @@
   function precoSugerido(it, mpId) {
     const cr = custoReal(it), mp = (window.MARKETPLACES || []).find((m) => m.id === mpId);
     if (!cr || !mp || !window.RadarMulti) return null;
-    const k = custos(), ok = (p) => { const r = window.RadarMulti._calcula(mp, { preco: p, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); return r && r.margem - cr >= (k.alvo / 100) * p; };
+    const k = custos(), ok = (p) => { const r = window.RadarMulti._calcula(mp, { preco: p, custo: 0, freteCompra: 0, embalagem: k.emb, ads: adsDe(mp), perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); return r && r.margem - cr >= (k.alvo / 100) * p; };
     let lo = cr, hi = cr * 4 + 30; if (!ok(hi)) { hi = cr * 20 + 100; if (!ok(hi)) return null; }
     for (let j = 0; j < 30; j++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; }
     return Math.ceil(hi * 10) / 10 - 0.1 >= hi ? Math.ceil(hi) - 0.1 : Math.ceil(hi * 10) / 10; // arredonda para cima (centavos de 10)
@@ -446,6 +449,7 @@
   }
   // palavras que querem dizer a mesma coisa nos anúncios (já sem acento e no singular)
   const SIN = { cozinha: ["eletrodomestico", "eletro"], banhao: ["banho", "gigante"], lencol: ["lencoi"], lencoi: ["lencol"], cortina: ["cortinado"], tapete: ["capacho"], completao: ["completo"], cadeira: ["cadeiras"], cadeiras: ["cadeira"], estampada: ["estampado", "estampa"], toalha: ["toalhas"] };
+  const MATERIAL = /\b(tear|antiderrapante|algodao|microfibra|poliester|malha|oxford|jacquard|jacquar|vidro|inox|aco|plastico|acrilico|bambu|ceramica|porcelana|madeira|silicone|croche|veludo|felpudo|percal|cetim|linho|sisal|juta|vinil|pvc|aluminio|ferro)\b/g;
   // o anúncio é o MESMO item? nome (≥50% das palavras), números e quantidade iguais
   function bate(it, x, ts, ns) {
     if (x.preco == null) return 0;
@@ -458,6 +462,9 @@
     if (qs !== ql) return 0; // kit/pacote ou jogo de outro tamanho não é o mesmo item
     const ms = medidas(it.produto), ml = medidas(x.titulo);
     if (ms.size && ml.size && ![...ms].some((v) => ml.has(v))) return 0; // medida diferente (ex.: cortina 1,80x2,80 x 2,80x1,40)
+    const mats = (t) => new Set((expande(t).match(MATERIAL) || []).map((w) => w.replace(/s$/, "")));
+    const mp1 = mats(it.produto), mp2 = mats(x.titulo);
+    if (mp1.size && mp2.size && ![...mp1].some((w) => mp2.has(w))) return 0; // material diferente (ex.: tapete de tear x antiderrapante)
     const cr = custoReal(it);
     if (cr && (x.preco > cr * 12 || (x.preco > cr * 5 && score < 0.8))) return 0; // preço muito acima do custo com nome só parecido: outro produto (ex.: cadeiras de jantar)
     return score;
@@ -494,7 +501,7 @@
     const cc = concorrentes(it, c), ref = cc ? cc.mais ?? cc.med : null;
     const dif = ref ? sug / ref - 1 : null;
     const k = custos(), mp = (window.MARKETPLACES || []).find((m) => m.id === MP_CANAL[c]);
-    const t = mp && window.RadarMulti._calcula(mp, { preco: sug, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b");
+    const t = mp && window.RadarMulti._calcula(mp, { preco: sug, custo: 0, freteCompra: 0, embalagem: k.emb, ads: adsDe(mp), perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b");
     const mk = t ? { comissao: t.comissao || 0, fixa: t.fixa || 0, frete: t.frete || 0, extra: (t.extra && t.extra.v) || 0, ads: t.ads || 0, total: (t.comissao || 0) + (t.fixa || 0) + (t.frete || 0) + ((t.extra && t.extra.v) || 0) } : null;
     const lucro = t ? sug - t.variaveis - custoReal(it) : null;
     return { sug, cc, ref, dif, mk, lucro, txt: dif == null ? "sem concorrente lido" : dif <= 0 ? "competitivo (abaixo do concorrente)" : dif <= 0.1 ? `${Math.round(dif * 100)}% acima: dá para brigar` : `${Math.round(dif * 100)}% acima do concorrente` };
@@ -521,7 +528,7 @@
       const p = precoCanal(it, c); if (!p || !p.v) continue;
       if (p.auto && piso && p.v > piso * 2.2) continue; // preço fora da curva (provável kit ou outro produto): fica fora da conta
       const mp = window.MARKETPLACES.find((m) => m.id === id); if (!mp) continue;
-      const r = window.RadarMulti._calcula(mp, { preco: p.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b");
+      const r = window.RadarMulti._calcula(mp, { preco: p.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: adsDe(mp), perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b");
       if (!r) continue;
       const margem = r.margem - cr;
       out.push({ ...r, canal: c, fonte: p.fonte, score: p.auto ? p.auto.score : 100, margem, margemPct: r.preco ? margem / r.preco : null, pagarMax: cr && it.preco ? it.preco * (r.pagarMax / cr) : null });
@@ -562,7 +569,7 @@
     const r = (scan.precos || {})[it.i]; if (!r || !window.RadarMulti) return null;
     const pc = precoCanal(it, "ml"); if (!pc || !pc.v) return null;
     const mp = (window.MARKETPLACES || []).find((m) => m.id === "ml_classico"); if (!mp) return null;
-    const k = custos(), t = window.RadarMulti._calcula(mp, { preco: pc.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return null;
+    const k = custos(), t = window.RadarMulti._calcula(mp, { preco: pc.v, custo: 0, freteCompra: 0, embalagem: k.emb, ads: adsDe(mp), perdas: k.perdas + k.quebra, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return null;
     const peso = pesoDe(it), ic = icmsPct(ufDe(it)) / 100, fx = k.unidMes > 0 ? (k.das + k.fixos + k.gasolina) / k.unidMes : 0;
     const alvo = alvoPct ?? k.alvo;
     const sobra = t.margem - (alvo / 100) * pc.v - fx - (k.freteKg > 0 && peso != null ? k.freteKg * peso * (1 + ic) : 0);
@@ -614,7 +621,12 @@
     else { decisao = "Analisar"; cls = "e"; if (conf < 60) alertas.push("faltam dados para uma nota firme"); }
     if (sz && sz.tipo === "sazonal") alertas.push(`sazonal: pico em ${sz.picos.join(", ")}`);
     if (mlm && mlm.score < 70) alertas.push(`confira se é o mesmo item no ML (semelhança ${mlm.score}%)`);
-    return { nota, conf, decisao, cls, motivos, alertas, b, cs, mlm, sz, sat, custoReal: custoReal(it), k };
+    const mlc = cs.find((c) => c.mp.id === "ml_classico"), outros = cs.filter((c) => c.canal !== "ml" && c.margemPct >= 0.1);
+    const faixaDe = (m) => m == null ? null : m < 0.1 ? null : m < 0.155 ? "10–15%" : m < 0.205 ? "16–20%" : m < 0.255 ? "21–25%" : "26%+";
+    const faixa = mlc ? faixaDe(mlc.margemPct) : null;
+    const soFora = !faixa && outros.length ? `só fora do ML: ${outros.map((c) => `${c.mp.nome} ${pct(c.margemPct)}`).join(", ")}` : null;
+    if (soFora) alertas.push(soFora);
+    return { nota, conf, decisao, cls, motivos, alertas, b, cs, mlm, sz, sat, custoReal: custoReal(it), k, faixa, soFora };
   }
   const pct = (v) => (v == null || !isFinite(v) ? "—" : (v * 100).toFixed(1).replace(".", ",") + "%");
 
@@ -750,11 +762,11 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const ordem = { Promissor: 0, "Margem apertada": 0.5, Analisar: 1, Negociar: 1.5, "Conferir na mão": 2, "Não comparado": 3, "Sem custo": 4, Descartar: 5, "Fora da regra": 6, "Sem dados": 6 };
     linhas.sort((x, y) => (ordem[x.a.decisao] ?? 9) - (ordem[y.a.decisao] ?? 9) || (y.a.nota ?? -1) - (x.a.nota ?? -1));
     const canal = (it, c) => { const r = (scan.precos || {})[it.i]; const m = r ? casar(it, r[c]) : null; const man = ((scan.manual || {})[it.i] || {})[c]; return { preco: man ?? (m ? m.x.preco : ""), vendas: m ? m.x.vendasTxt || "" : "", link: m ? m.x.url || "" : (r && r[c] && r[c].link) || "", sim: man != null ? "confirmado" : m ? m.score + "%" : "" }; };
-    const cab = ["Decisão", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Peso estimado (kg)", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
+    const cab = ["Decisão", "Faixa de lucro no ML", "Nota (0-100)", "Dados usados (%)", "Produto", "Fornecedor/catálogo", "Código", "EAN", "Custo no catálogo (R$)", "UF fornecedor", "Peso estimado (kg)", "Frete (R$)", "ICMS entrada (R$)", "ICMS %", "DAS/fixos rateados (R$)", "Gasolina rateada (R$)", "Custo real (R$)", "Pedido mínimo",
       "ML preço (mesmo item)", "ML vendidos", "ML semelhança", "ML link", "Amazon preço", "Amazon compras", "Amazon link", "Magalu preço", "Magalu avaliações", "Magalu link", "Shopee preço confirmado por você",
        ...["ml", "shopee", "amazon", "magalu"].flatMap((c) => [`${CANAL_NOMES[c]}: preço sugerido`, `${CANAL_NOMES[c]}: taxa do marketplace no sugerido (R$)`, `${CANAL_NOMES[c]}: lucro no sugerido (R$)`, `${CANAL_NOMES[c]}: concorrente mais vendido`, `${CANAL_NOMES[c]}: menor concorrente`, `${CANAL_NOMES[c]}: sugerido x concorrente`]), "Melhor canal", "Lucro/un. (R$)", "Margem %", `Custo máx. no catálogo p/ ${k.alvo}%`, "Anúncios no ML", "% patrocinados ML", "Saturação", "Sazonalidade", "Média vendas/mês (ML)", "Motivos", "Alertas"];
     const dados = linhas.map(({ it, a }) => { const ml = canal(it, "ml"), am = canal(it, "amazon"), mg = canal(it, "magalu"), sh = ((scan.manual || {})[it.i] || {}).shopee; const r = (scan.precos || {})[it.i] || {};
-      return [a.decisao, a.nota ?? "", a.conf || "", it.produto, it.fornecedor, it.codigo, it.ean, it.preco ?? "", ...(() => { const cp = custoParte(it); return cp ? [cp.uf, cp.peso ?? "", +cp.frete.toFixed(2), +cp.icms.toFixed(2), cp.icmsPct, +cp.fixo.toFixed(2), +cp.gasolina.toFixed(2), +cp.total.toFixed(2)] : [ufDe(it), "", "", "", "", "", "", ""]; })(), it.minimo ?? "",
+      return [a.decisao, a.faixa || (a.soFora ? "só fora do ML" : ""), a.nota ?? "", a.conf || "", it.produto, it.fornecedor, it.codigo, it.ean, it.preco ?? "", ...(() => { const cp = custoParte(it); return cp ? [cp.uf, cp.peso ?? "", +cp.frete.toFixed(2), +cp.icms.toFixed(2), cp.icmsPct, +cp.fixo.toFixed(2), +cp.gasolina.toFixed(2), +cp.total.toFixed(2)] : [ufDe(it), "", "", "", "", "", "", ""]; })(), it.minimo ?? "",
         ml.preco, ml.vendas, ml.sim, ml.link, am.preco, am.vendas, am.link, mg.preco, mg.vendas, mg.link, sh ?? "",
         ...["ml", "shopee", "amazon", "magalu"].flatMap((c) => { const g = sugestao(it, c); return g ? [+g.sug.toFixed(2), g.mk ? +g.mk.total.toFixed(2) : "", g.lucro != null ? +g.lucro.toFixed(2) : "", g.cc && g.cc.mais != null ? g.cc.mais : "", g.cc ? g.cc.min : "", g.txt] : ["", "", "", "", "", ""]; }),
         a.b ? a.b.mp.nome : "", a.b ? +a.b.margem.toFixed(2) : "", a.b ? +(a.b.margemPct * 100).toFixed(1) : "", a.b ? +a.b.pagarMax.toFixed(2) : "",
@@ -772,7 +784,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
       ["Nota", "Margem 35 · demanda 25 · saturação 20 · sazonalidade 10 · certeza do mesmo item 10. Sem dado = fora da conta (ver 'Dados usados')."],
       ["Decisão", "Promissor = nota ≥ 65 com ≥ 60% dos dados. Descartar = margem < 10% no melhor canal, ou saturação alta com margem < 20%. Sem dado nunca descarta: vira 'Analisar' ou 'Conferir na mão'."]];
     const w1 = X.utils.aoa_to_sheet(resumo); w1["!cols"] = [{ wch: 34 }, { wch: 110 }]; X.utils.book_append_sheet(wb, w1, "Resumo");
-    const mk = (rows) => { const w = X.utils.aoa_to_sheet([cab, ...rows]); w["!cols"] = cab.map((c, i) => ({ wch: i === 3 ? 45 : /link/i.test(c) ? 30 : /Motivos|Alertas/.test(c) ? 60 : 14 })); w["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: cab.length - 1 } }) }; return w; };
+    const mk = (rows) => { const w = X.utils.aoa_to_sheet([cab, ...rows]); w["!cols"] = cab.map((c, i) => ({ wch: i === 4 ? 45 : /link/i.test(c) ? 30 : /Motivos|Alertas/.test(c) ? 60 : 14 })); w["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: cab.length - 1 } }) }; return w; };
     X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Promissor" || d[0] === "Analisar")), "Melhores");
     X.utils.book_append_sheet(wb, mk(dados.filter((d) => d[0] === "Margem apertada")), "Margem 10-20%");
     X.utils.book_append_sheet(wb, mk(dados), "Todos (ranking)");
@@ -795,16 +807,16 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const m = casar(it, ch);
     if (!m) return `<div class="sc-tile vazio">${nome}<span class="mut" style="font-size:12px">mesmo item não encontrado</span><a href="${esc(ch.link)}" target="_blank" rel="noopener">abrir busca</a>${sugH}</div>`;
     const x = m.x;
-    return `<div class="sc-tile">${nome}<a href="${esc(x.url || ch.link)}" target="_blank" rel="noopener" title="${esc(x.titulo)}">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sem">sem foto</span>'}</a><div class="sc-preco">${brl(x.preco)}</div><div class="mut" style="font-size:12px">${esc(x.vendasTxt || "vendas não exibidas")}</div>${lucro}<div class="mut" style="font-size:11px">${m.score < 70 ? "⚠ confira: " : ""}semelhança ${m.score}%</div>${sugH}</div>`;
+    return `<div class="sc-tile">${nome}<a href="${esc(x.url || ch.link)}" target="_blank" rel="noopener" title="${esc(x.titulo)}">${x.foto ? `<img src="${esc(x.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sem">sem foto</span>'}</a><div class="sc-preco">${brl(x.preco)}</div><div class="mut" style="font-size:12px">${esc(x.vendasTxt || "vendas não exibidas")}</div>${lucro}<div class="mut" style="font-size:11px">${m.score < 70 ? "⚠ confira: " : ""}semelhança ${m.score}% · ${x.oficial ? "<b>médio</b> (quem vende é marca/loja oficial)" : m.score >= 70 && (x.vendas || 0) >= (c === "magalu" ? 20 : 100) ? "<b>confirmado</b>" : "<b>fraco</b> (o igual vende pouco)"}</div>${sugH}</div>`;
   }
   // conta completa de 1 unidade vendida no Mercado Livre Clássico, no preço sugerido (ou no preço que você confirmou)
   function contaML(it) {
     const cp = custoParte(it), g = sugestao(it, "ml"); if (!cp || !g) return "";
     const k = custos(), man = ((scan.manual || {})[it.i] || {}).ml, pv = man ?? g.sug;
     const mp = (window.MARKETPLACES || []).find((m) => m.id === "ml_classico");
-    const t = window.RadarMulti._calcula(mp, { preco: pv, custo: 0, freteCompra: 0, embalagem: k.emb, ads: k.ads, perdas: 0, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return "";
+    const t = window.RadarMulti._calcula(mp, { preco: pv, custo: 0, freteCompra: 0, embalagem: k.emb, ads: adsDe(mp), perdas: 0, alvo: k.alvo, precoCanal: {}, freteManual: {} }, "b"); if (!t) return "";
     const dev = pv * k.perdas / 100, qb = pv * k.quebra / 100, ex = (t.extra && t.extra.v) || 0;
-    const L = [["Comissão do ML (" + (t.t && t.t.pct != null ? t.t.pct + "%" : "") + ")", t.comissao], ["Tarifa fixa do ML", t.fixa], ["Frete pago pelo vendedor", t.frete], ["Outras taxas do ML", ex], [`Anúncios (${k.ads}%)`, t.ads], [`Devoluções (${k.perdas}%)`, dev], [`Quebra/avaria (${k.quebra}%)`, qb], ["Embalagem", k.emb],
+    const L = [["Comissão do ML (" + (t.t && t.t.pct != null ? t.t.pct + "%" : "") + ")", t.comissao], ["Tarifa fixa do ML", t.fixa], ["Frete pago pelo vendedor", t.frete], ["Outras taxas do ML", ex], [`Anúncios (${adsDe(mp)}%)`, t.ads], [`Devoluções (${k.perdas}%)`, dev], [`Quebra/avaria (${k.quebra}%)`, qb], ["Embalagem", k.emb],
       ["Produto no catálogo", cp.catalogo], [`Frete do fornecedor (${cp.freteTxt})`, cp.frete], [`ICMS de entrada ${cp.uf}→MS (${cp.icmsPct}%)`, cp.icms], ["DAS + custos fixos (rateio)", cp.fixo], ["Gasolina (rateio)", cp.gasolina]].filter((x) => x[1]);
     const tot = L.reduce((s2, x) => s2 + x[1], 0), lucro = pv - tot;
     return `<details class="sc-conta" style="margin-top:6px"><summary style="cursor:pointer"><b>Conta completa no Mercado Livre</b> · vendendo a ${brl(pv)} sobra <b style="color:${lucro >= 0 ? "var(--ok)" : "var(--bad)"}">${brl(lucro)}</b> (${pct(lucro / pv)})</summary>
@@ -815,7 +827,7 @@ ${h && h.ok ? `<p class="mut" style="margin:6px 0 0">Vendas por mês do mesmo it
     const b = a.b;
     return `<div class="sc-card">
 <div class="sc-forn">${it.foto ? `<img src="${it.foto}" alt="">` : '<span class="sem">sem foto</span>'}<div><b>${esc(it.produto)}</b><div class="mut" style="font-size:12px">${esc([it.codigo && "cód. " + it.codigo, it.fornecedor].filter(Boolean).join(" · "))}</div>${(() => { const cp = custoParte(it); return cp ? `<div style="margin-top:4px">Custo real <b>${brl(cp.total)}</b>/un.</div><div class="mut" style="font-size:12px">catálogo ${brl(cp.catalogo)} + frete ${brl(cp.frete)} + ICMS ${cp.icmsPct}% (${esc(cp.uf)}→MS) ${brl(cp.icms)} + DAS/fixos ${brl(cp.fixo)} + gasolina ${brl(cp.gasolina)}</div>` : `<div class="mut" style="margin-top:4px">sem preço de compra</div>`; })()}</div></div>
-<div class="sc-veredito"><span class="tag ${a.cls}" style="font-size:15px">${esc(a.decisao)}</span>${a.nota != null ? `<div style="font-size:22px;font-weight:700">${a.nota}<span class="mut" style="font-size:12px;font-weight:400">/100</span></div>` : ""}${b ? `<div style="font-size:13px">Melhor: <b>${esc(b.mp.nome.replace(" (Clássico)", ""))}</b><br>lucro <b>${brl(b.margem)}</b>/un. (${pct(b.margemPct)})</div>` : ""}${a.sz ? `<div class="mut" style="font-size:12px">${esc(a.sz.tipo)}</div>` : ""}${a.sat ? `<div class="mut" style="font-size:12px">saturação ${esc(a.sat.nivel)}</div>` : ""}</div>
+<div class="sc-veredito"><span class="tag ${a.cls}" style="font-size:15px">${esc(a.decisao)}</span>${a.faixa ? `<div style="font-size:12px;margin-top:2px">lucro no ML: <b>${a.faixa}</b></div>` : a.soFora ? `<div style="font-size:12px;margin-top:2px"><b>só fora do ML</b></div>` : ""}${a.nota != null ? `<div style="font-size:22px;font-weight:700">${a.nota}<span class="mut" style="font-size:12px;font-weight:400">/100</span></div>` : ""}${b ? `<div style="font-size:13px">Melhor: <b>${esc(b.mp.nome.replace(" (Clássico)", ""))}</b><br>lucro <b>${brl(b.margem)}</b>/un. (${pct(b.margemPct)})</div>` : ""}${a.sz ? `<div class="mut" style="font-size:12px">${esc(a.sz.tipo)}</div>` : ""}${a.sat ? `<div class="mut" style="font-size:12px">saturação ${esc(a.sat.nivel)}</div>` : ""}</div>
 <div class="sc-tiles">${["ml", "shopee", "amazon", "magalu"].map((c) => tile(it, a, c)).join("")}</div>
 ${contaML(it)}
 ${a.alertas.length ? `<div class="sc-alerta">${a.alertas.map(esc).join(" · ")}</div>` : ""}
@@ -845,7 +857,7 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <p style="margin:8px 0 4px"><b>Estado de cada fornecedor</b> <span class="mut">(lido do catálogo: CEP, cidade ou "– UF"; troque se estiver errado)</span></p>
 <div class="calc">${[...new Set(itens.map((x) => x.fornecedor))].map((f) => { const uf = ufDe({ fornecedor: f }), auto = (scan.ufAuto || {})[f] && (scan.ufs || {})[f]; return `<div><label class="mut" style="display:block">${esc(f)} <span class="tag ${auto ? "b" : (scan.ufs || {})[f] ? "c" : "e"}">${auto ? "achado no catálogo" : (scan.ufs || {})[f] ? "você escolheu" : "padrão"}</span></label><select data-ufforn="${esc(f)}" style="width:100%">${UFS.map((u) => `<option${u === uf ? " selected" : ""}>${u}</option>`).join("")}</select><span class="mut" style="font-size:12px">ICMS na entrada: ${icmsPct(uf)}%${interestadual(uf) != null ? ` (${k.internaMS}% MS − ${interestadual(uf)}% interestadual)` : " (mesmo estado)"}</span></div>`; }).join("")}</div>
 <p style="margin:10px 0 4px"><b>Custos da Casas King</b></p>
-<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["freteKg", "Frete do fornecedor por kg (R$; 0 = usar %)"], ["frete", "Frete do fornecedor (% da compra, quando não sei o peso)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios (% do preço)"], ["perdas", "Devoluções (% do preço)"], ["quebra", "Quebra/avaria (% do preço)"], ["das", "DAS MEI por mês (R$)"], ["gasolina", "Gasolina por mês (R$: correio, coleta, fornecedor)"], ["fixos", "Outros custos fixos por mês (R$: internet, aluguel, contador…)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["completos", "Quantos buscar na Shopee, Amazon e Magalu"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
+<div class="calc">${[["uf", "UF padrão (fornecedor sem estado achado)", "uf"], ["icmsOn", "Cobrar ICMS na entrada (1 = sim, 0 = não)"], ["internaMS", "Alíquota interna de MS (%)"], ["freteKg", "Frete do fornecedor por kg (R$; 0 = usar %)"], ["frete", "Frete do fornecedor (% da compra, quando não sei o peso)"], ["emb", "Embalagem por unidade (R$)"], ["ads", "Anúncios no Mercado Livre (%)"], ["adsShopee", "Anúncios na Shopee (%)"], ["adsAmazon", "Anúncios na Amazon (%)"], ["adsMagalu", "Anúncios na Magalu (%)"], ["perdas", "Devoluções (% do preço)"], ["quebra", "Quebra/avaria (% do preço)"], ["das", "DAS MEI por mês (R$)"], ["gasolina", "Gasolina por mês (R$: correio, coleta, fornecedor)"], ["fixos", "Outros custos fixos por mês (R$: marketing, internet, contador…)"], ["unidMes", "Unidades vendidas por mês (para ratear)"], ["alvo", "Margem alvo (%)"], ["completos", "Quantos buscar na Shopee, Amazon e Magalu"], ["aprofundar", "Quantos aprofundar (sazonalidade)"]].map(([key, t, tp]) => `<div><label class="mut" style="display:block">${t}</label>${tp === "uf" ? `<select data-cus="uf" style="width:100%">${UFS.map((u) => `<option${u === k.uf ? " selected" : ""}>${u}</option>`).join("")}</select>` : `<input data-cus="${key}" type="number" step="0.01" value="${esc(k[key])}" style="width:100%">`}</div>`).join("")}</div>
 <p class="mut" style="margin:6px 0 0"><span class="tag e">estimado</span> Custo real por unidade = catálogo + frete + ICMS de entrada sobre (catálogo + frete) + (DAS + fixos) ÷ unidades do mês. Taxas de cada marketplace, anúncios, perdas e embalagem saem do preço de venda. DAS MEI 2026 = R$ 81,05 de INSS + R$ 1 de ICMS (comércio). ICMS de entrada: MS cobra a diferença entre a alíquota interna (17%) e a interestadual (7% de SP, RJ, MG, PR, SC, RS; 12% dos demais, como GO = 5%). O Decreto MS 15.184/2019 dispensa essa diferença para MEI em alguns casos: <b>confirme com o seu contador</b> e, se não pagar, ponha 0 em "Cobrar ICMS". Produto com ST já recolhida pode não ter essa diferença.</p></details>
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
