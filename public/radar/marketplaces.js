@@ -32,7 +32,7 @@
       tipo: "Generalista, aberto a vendedores", status: "manual",
       dados: "Preço, \"X vendidos\", nota e estado do vendedor, lidos com o seu Chrome logado.",
       integracao: "Open Platform só para a própria loja; sem dados de concorrentes",
-      taxa: (p, c) => p < 80 ? { pct: 20, fixa: pick(c, [4.5, 4, 4]), nota: "Até R$ 79,99: 20% + taxa fixa (R$ 4,50 a partir de 10/2026, segundo YAV)" }
+      taxa: (p, c) => p < 80 ? { pct: 20, fixa: 4.5, nota: "Até R$ 79,99: 20% + taxa fixa de R$ 4,50 (desde 01/10/2026)" }
         : { pct: 14, fixa: p < 100 ? 16 : p < 200 ? 20 : 26, nota: "Acima de R$ 80: 14% + taxa fixa por faixa" },
       extra: (p, c) => ({ v: c === "c" ? p * 0.025 : 0, nota: "Conservador inclui +2,5% de campanha de destaque" }),
       freteVendedor: () => 0, freteNota: "Frete subsidiado pelo programa da Shopee (já embutido na comissão).",

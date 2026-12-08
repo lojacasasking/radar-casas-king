@@ -17,9 +17,9 @@ near(r.pagarMax, 39.9 - 4.788 - 6.65 - 2 - 0.2 * 39.9, "ML clássico pagar no m�
 // ML acima de R$ 79: sem taxa fixa, frete pago pelo vendedor 14,45
 r = calcula(mp("ml_classico"), ent({ preco: 89.9 }), "b");
 near(r.fixa, 0, "ML >= 79 sem fixa"); near(r.frete, 14.45, "ML >= 79 frete");
-// Shopee até 79,99: 20% + R$ 4 (base) e R$ 4,50 + 2,5% campanha (conservador, preço 8% menor)
+// Shopee até 79,99: 20% + R$ 4,50 (desde 01/10/2026); conservador +2,5% campanha e preço 8% menor
 r = calcula(mp("shopee"), ent(), "b");
-near(r.comissao + r.fixa, 39.9 * 0.2 + 4, "Shopee base");
+near(r.comissao + r.fixa, 39.9 * 0.2 + 4.5, "Shopee base");
 r = calcula(mp("shopee"), ent(), "c");
 near(r.preco, 36.71, "conservador reduz preço 8%");
 near(r.comissao + r.fixa + r.extra.v, 36.71 * 0.2 + 4.5 + 36.71 * 0.025, "Shopee conservador");
