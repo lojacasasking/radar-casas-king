@@ -597,7 +597,9 @@
     let decisao = "Sem dados", cls = "n";
     const fora = FORA_NICHO.test(norm(it.produto)) ? "fora do nicho (moda íntima ou eletro)" : MARCAS_3.test(norm(it.produto + " " + it.marca)) ? "marca de terceiro ou licenciada (revenda; risco de denúncia no ML; regra: só fábrica)" : null;
     const doisItens = (() => { const w = norm(it.produto).split(/\s+/).filter((x) => x.length > 1); return w.length >= 4 && w.slice(2).join(" ").includes(w.slice(0, 2).join(" ")); })();
+    const vj = (scan.varejo || {})[it.fornecedor];
     if (fora) { decisao = "Fora da regra"; alertas.push(fora); }
+    else if (vj && !cs.length) { decisao = "Fora da regra"; alertas.push(`fornecedor vende quase a preço de varejo (custo ≈ ${Math.round(vj.razao * 100)}% do preço no ML em ${vj.n} amostras): avulso não dá 10% no ML; só vale negociando ou em kit`); }
     else if (!it.preco) {
       const cm = custoMaxSemPreco(it);
       if (cm && cm.max <= 0) { decisao = "Descartar"; alertas.push(`catálogo sem preço e nem de graça dá ${k.alvo}% no ML vendendo a ${brl(cm.preco)}`); }
@@ -694,14 +696,33 @@
     const bt = $("#scVarre"); if (bt) bt.textContent = "■ Parar varredura";
     const msg = (t) => { const m = $("#scMsg"); if (m) m.textContent = t; };
     try {
-      // etapa 1: só Mercado Livre, 3 produtos ao mesmo tempo (rápido)
+      // etapa 1: só Mercado Livre
       const fila = itensDoScan().filter((x) => !(scan.precos || {})[x.i] || (scan.precos[x.i] || {}).erro);
       let t0 = Date.now(), feitos = 0;
       progresso.total = fila.length; progresso.feito = 0;
       const fala1 = () => { const resta = feitos ? Math.round(((Date.now() - t0) / feitos) * (fila.length - feitos) / 60000) : null; msg(`Etapa 1 de 3 · preço no Mercado Livre: ${feitos} de ${fila.length}${resta != null ? ` · faltam ~${resta} min` : ""}. Deixe esta aba aberta.`); };
-      let prox = 0;
-      const trab = async () => { while (!parar && prox < fila.length) { const it = fila[prox++]; await comparar(it.i, null, true, true); feitos++; progresso.feito = feitos; fala1(); if (feitos % 15 === 0) desenhaScan(); await new Promise((r) => setTimeout(r, 300)); } };
-      fala1(); await Promise.all([trab(), trab(), trab()]); desenhaScan();
+      // 1 busca por vez, com pausa de 3–6 s (o ML põe verificação se a busca for rápida demais). Se pedir verificação, para: nunca resolvemos captcha.
+      // fornecedor que vende quase a preço de varejo (custo ≥ 55% do preço do mesmo item no ML em 12+ amostras): pula o resto dele
+      scan.varejo = scan.varejo || {};
+      const amostra = {};
+      let bloqueios = 0;
+      for (const it of fila) {
+        if (parar) break;
+        if (scan.varejo[it.fornecedor]) { feitos++; progresso.feito = feitos; continue; }
+        await comparar(it.i, null, true, true); feitos++; progresso.feito = feitos; fala1();
+        const r = scan.precos[it.i];
+        if (r && r.ml && !r.ml.ok && /verifica|captcha/i.test(r.ml.motivo || "")) {
+          bloqueios++; delete scan.precos[it.i];
+          if (bloqueios >= 2) { parar = true; msg("O Mercado Livre pediu verificação. Abra o ML no Chrome, confirme que é você e clique em Varredura completa de novo: ela continua de onde parou."); break; }
+          msg("O Mercado Livre pediu verificação: esperando 5 minutos antes de tentar de novo…"); await new Promise((ok) => setTimeout(ok, 300000)); continue;
+        }
+        const pc = it.preco ? precoCanal(it, "ml") : null;
+        if (pc && pc.v) { const a2 = (amostra[it.fornecedor] = amostra[it.fornecedor] || []); a2.push(it.preco / pc.v);
+          if (a2.length >= 12) { const m = [...a2].sort((x, y) => x - y)[Math.floor(a2.length / 2)]; if (m >= 0.55) scan.varejo[it.fornecedor] = { razao: m, n: a2.length }; } }
+        if (feitos % 10 === 0) desenhaScan();
+        await new Promise((ok) => setTimeout(ok, 3000 + Math.random() * 3000));
+      }
+      desenhaScan();
       // etapa 2: Shopee, Amazon e Magalu só para os melhores do ML (e os que o ML não achou ficam para conferir)
       if (!parar) {
         const k = custos();
@@ -714,7 +735,7 @@
           msg(`Etapa 2 de 3 · Shopee, Amazon e Magalu para os ${top.length} melhores: ${j + 1} de ${top.length}${resta != null ? ` · faltam ~${resta} min` : ""}.`);
           await comparar(top[j].it.i, null, true); progresso.feito = j + 1;
           if (j % 3 === 2 || j === top.length - 1) desenhaScan();
-          await new Promise((r) => setTimeout(r, 800));
+          await new Promise((r) => setTimeout(r, 3000 + Math.random() * 2000));
         }
       }
       if (!parar) {
@@ -862,7 +883,7 @@ ${scan.modoPDF === "catalogo" ? '<p class="mut" style="margin:10px 0 0"><span cl
 <p class="mut" style="margin:6px 0 0"><span class="tag e">estimado</span> Custo real por unidade = catálogo + frete + ICMS de entrada sobre (catálogo + frete) + (DAS + fixos) ÷ unidades do mês. Taxas de cada marketplace, anúncios, perdas e embalagem saem do preço de venda. DAS MEI 2026 = R$ 81,05 de INSS + R$ 1 de ICMS (comércio). ICMS de entrada: o MEI optante do Simples é <b>dispensado</b> do ICMS Equalização em MS (Decreto MS 13.115/2011, art. 1º, II, redação do Decreto 15.184/2019), por isso o padrão é 0. Se a empresa sair do MEI, ponha 1 em "Cobrar ICMS": aí conta 17% menos a interestadual (GO 5%, Sul/Sudeste 10%, estado desconhecido 10%). Atenção: alguns NCM têm ICMS-ST, que não entra nesta conta.</p></details>
 <div class="toolbar"><button id="scVarre">${rodando ? "■ Parar varredura" : "🔎 Varredura completa"}</button><button class="sec" id="scXlsx">📊 Baixar relatório Excel</button><button class="sec" id="scSalvar">Salvar catálogo</button><span class="mut" id="scMsg"></span></div>
 ${rodando || progresso.total ? `<div class="sc-prog"><div style="width:${progresso.total ? Math.round(100 * progresso.feito / progresso.total) : 0}%"></div></div>` : ""}
-<p class="mut" style="margin:4px 0 8px">A varredura tem 3 etapas: 1) preço do <b>mesmo item</b> no Mercado Livre para todos (3 por vez, rápido); 2) Shopee, Amazon e Magalu para os ${k.completos} melhores (a Shopee abre numa aba do seu Chrome); 3) aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
+<p class="mut" style="margin:4px 0 8px">A varredura tem 3 etapas: 1) preço do <b>mesmo item</b> no Mercado Livre para todos (um por vez, com pausa, para o ML não bloquear); 2) Shopee, Amazon e Magalu para os ${k.completos} melhores (a Shopee abre numa aba do seu Chrome); 3) aprofunda os ${k.aprofundar} melhores (sazonal ou vende todo mês). Deixe a aba aberta. ${extOk() ? `<span class="tag c">extensão ${esc(extVersao())} ativa</span>` : `<span class="tag n">extensão ${EXT_MIN} não encontrada</span> atualize em <a href="#extensao">Extensão do Chrome</a> e recarregue esta página.`}</p>
 <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${["", "Promissor", "Margem apertada", "Analisar", "Negociar", "Conferir na mão", "Descartar", "Fora da regra", "Não comparado"].map((d) => `<button class="${filtro === d ? "" : "sec"}" data-filtro="${esc(d)}" style="min-height:30px;padding:2px 10px;font-size:13px">${d || "Todos"} (${d ? cont[d] || 0 : itens.length})</button>`).join("")}
 <label class="mut" style="margin-left:auto">Ordem <select id="scOrd"><option value="catalogo"${ordSel === "catalogo" ? " selected" : ""}>do catálogo</option><option value="nota"${ordSel === "nota" ? " selected" : ""}>maior nota</option></select></label></div>
 ${!avancado ? `<div class="sc-lista">${mostra.map(({ it, a }) => cartao(it, a)).join("")}</div>${ord.length > LIM ? `<p style="text-align:center"><button class="sec" id="scMais">Mostrar mais ${Math.min(100, ord.length - LIM)} de ${ord.length - LIM}</button></p>` : ""}` : `<div class="card scroll"><table class="stack"><thead><tr><th>Foto do fornecedor</th><th>Produto</th><th class="n">Custo no fornecedor</th><th class="n">Mínimo</th><th class="n">Seu preço de venda (ML)</th><th>Lucro por canal (já tirando taxas)</th><th>Preço sugerido x concorrente</th><th>Análise</th><th>Comparar</th><th></th></tr></thead><tbody>${mostra.map(({ it, a }) => `<tr><td>${it.foto ? `<img src="${it.foto}" alt="" style="width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line,#ddd);border-radius:8px">` : '<span class="mut">sem foto</span>'}</td><td><b>${esc(it.produto)}</b><br><span class="mut">${esc([it.codigo && "cód. " + it.codigo, it.marca, it.modelo, it.ean && "EAN " + it.ean, (scan.arquivos || []).length > 1 && it.fornecedor].filter(Boolean).join(" · "))}</span></td>
