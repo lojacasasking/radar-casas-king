@@ -479,7 +479,10 @@
     if (!cands.length) return null;
     const topo = Math.max(...cands.map((c) => c.score));
     let melhor = null;
-    for (const c of cands.filter((c) => c.score >= topo - 15)) { // entre os mais parecidos, o que mais vende
+    let pool = cands.filter((c) => c.score >= topo - 15);
+    // loja oficial da própria marca costuma anunciar caro: se houver vendedor comum do mesmo item, a referência é ele
+    if (pool.some((c) => !c.x.oficial)) pool = pool.filter((c) => !c.x.oficial);
+    for (const c of pool) { // entre os mais parecidos, o que mais vende
       const x = c.x;
       if (!melhor || (x.vendas || 0) > (melhor.x.vendas || 0) || ((x.vendas || 0) === (melhor.x.vendas || 0) && c.score > melhor.score)) melhor = c;
     }
